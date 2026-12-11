@@ -1,0 +1,9 @@
+<resources>
+    <color name="window_bg">#1C130E</color>
+    <color name="ic_launcher_background">#1C130E</color>
+    <style name="Theme.Calculator" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
