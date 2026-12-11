@@ -1,0 +1,2 @@
+- In-app "Check for updates" (Settings → App updates).
+- Signed releases, so future updates install over this version.

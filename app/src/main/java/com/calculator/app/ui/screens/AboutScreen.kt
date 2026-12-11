@@ -24,6 +24,7 @@ fun AboutScreen(onBack: () -> Unit, onMenu: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Calculator", style = MaterialTheme.typography.headlineSmall)
             Text("Version $version", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Updates: Settings → App updates.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Standard and scientific calculator with history, light/dark/system themes.")
             Text("Current build: calculator only (Phases 0–3). The encrypted vault, security and backup sections are planned and marked \"Soon\" in the menu.")
             Text(

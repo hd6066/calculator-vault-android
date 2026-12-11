@@ -12,6 +12,9 @@ The encrypted vault (Phases 4+) is planned; its menu entries are marked **Soon**
 - Settings: theme (System/Light/Dark), angle unit, precision, haptics, menu subtitle
 - Back navigation: closes drawer → returns to calculator → exits
 
+## Updates
+Settings → App updates. One-time setup and release routine: `docs/UPDATING.md`.
+
 ## Build
 Termux cannot reliably run the Android SDK. Use GitHub Actions (`.github/workflows/android.yml`):
 1. Push this folder to a **private** GitHub repo.

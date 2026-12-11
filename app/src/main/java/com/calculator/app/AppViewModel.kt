@@ -6,16 +6,19 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.calculator.app.calc.AngleUnit
 import com.calculator.app.calc.CalcReducer
 import com.calculator.app.calc.CalcState
 import com.calculator.app.calc.HistoryEntry
 import com.calculator.app.data.AppPrefs
 import com.calculator.app.ui.theme.ThemeMode
+import com.calculator.app.update.UpdateManager
 
 /** Activity-scoped, so calculator input and history survive drawer/screen navigation and rotation. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = AppPrefs(app)
+    val updater = UpdateManager(app, viewModelScope)
 
     var themeMode by mutableStateOf(prefs.themeMode); private set
     var angle by mutableStateOf(prefs.angle); private set
