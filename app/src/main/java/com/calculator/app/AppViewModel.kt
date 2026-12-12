@@ -12,8 +12,12 @@ import com.calculator.app.calc.CalcReducer
 import com.calculator.app.calc.CalcState
 import com.calculator.app.calc.HistoryEntry
 import com.calculator.app.data.AppPrefs
+import com.calculator.app.data.CodeHasher
 import com.calculator.app.ui.theme.ThemeMode
 import com.calculator.app.update.UpdateManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Activity-scoped, so calculator input and history survive drawer/screen navigation and rotation. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -24,8 +28,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var angle by mutableStateOf(prefs.angle); private set
     var precision by mutableStateOf(prefs.precision); private set
     var hapticsEnabled by mutableStateOf(prefs.haptics); private set
-    var identityName by mutableStateOf(prefs.identityName); private set
     var scientificExpanded by mutableStateOf(false); private set
+
+    // Private dashboard (opened only by typing the secret code in the calculator and pressing =)
+    var vaultOpen by mutableStateOf(false); private set
+    var vaultCodeSet by mutableStateOf(prefs.vaultCodeSet); private set
+    var secureScreen by mutableStateOf(prefs.secureScreen); private set
+    private var checkingCode = false
 
     var calc by mutableStateOf(CalcState()); private set
     val history = mutableStateListOf<HistoryEntry>().apply { addAll(prefs.loadHistory()) }
@@ -46,7 +55,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun backspace() { calc = reducer.backspace(calc) }
     fun clearAll() { calc = reducer.clear() }
 
+    /**
+     * "=": if the typed digits are exactly the secret code, open the private dashboard (nothing is evaluated,
+     * nothing goes to history). Any other input is a normal calculation, so a wrong guess looks like a calculator.
+     */
     fun onEquals() {
+        val expr = calc.expression
+        val maybeCode = !calc.justEvaluated && vaultCodeSet && expr.length in 4..8 && expr.all { it in '0'..'9' }
+        if (!maybeCode) { evaluate(); return }
+        if (checkingCode) return
+        checkingCode = true
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.Default) { prefs.verifyVaultCode(expr) }
+            checkingCode = false
+            if (ok && calc.expression == expr) {
+                calc = reducer.clear() // the code must not stay on the calculator screen
+                vaultOpen = true
+            } else {
+                evaluate()
+            }
+        }
+    }
+
+    private fun evaluate() {
         val r = reducer.equals(calc)
         calc = r.state
         r.record?.let { addHistory(it.first, it.second) }
@@ -54,8 +85,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleScientific() { scientificExpanded = !scientificExpanded }
     fun setScientific(v: Boolean) { scientificExpanded = v }
-
     fun toggleAngle() = updateAngle(if (angle == AngleUnit.DEG) AngleUnit.RAD else AngleUnit.DEG)
+
+    // ---- private dashboard ----
+    fun lockVault() { vaultOpen = false }
+
+    fun saveVaultCode(code: String) {
+        if (!CodeHasher.isValidFormat(code)) return
+        viewModelScope.launch {
+            withContext(Dispatchers.Default) { prefs.saveVaultCode(code) }
+            vaultCodeSet = true
+        }
+    }
+
+    fun updateSecureScreen(v: Boolean) { secureScreen = v; prefs.secureScreen = v }
 
     // ---- history ----
     private fun addHistory(expr: String, result: String) {
@@ -82,5 +125,4 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateAngle(a: AngleUnit) { angle = a; prefs.angle = a; calc = reducer.refresh(calc) }
     fun updatePrecision(p: Int) { precision = p; prefs.precision = p; calc = reducer.refresh(calc) }
     fun updateHaptics(v: Boolean) { hapticsEnabled = v; prefs.haptics = v }
-    fun updateIdentityName(v: String) { val t = v.take(24); identityName = t; prefs.identityName = t }
 }

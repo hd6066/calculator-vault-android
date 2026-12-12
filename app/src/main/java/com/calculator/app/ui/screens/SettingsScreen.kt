@@ -22,18 +22,24 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.calculator.app.AppViewModel
 import com.calculator.app.calc.AngleUnit
 import com.calculator.app.ui.components.ScreenScaffold
+import com.calculator.app.ui.components.SetCodeDialog
 import com.calculator.app.ui.theme.ThemeMode
 import com.calculator.app.update.UpdateState
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onMenu: () -> Unit) {
+    var showCode by remember { mutableStateOf(false) }
     ScreenScaffold("Settings", onBack, onMenu) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             Group("Theme") {
@@ -62,12 +68,19 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onMenu: () -> Unit) {
                 Text("Haptic feedback", Modifier.weight(1f))
                 Switch(checked = vm.hapticsEnabled, onCheckedChange = vm::updateHaptics)
             }
-            Group("Menu subtitle") {
-                OutlinedTextField(
-                    value = vm.identityName, onValueChange = vm::updateIdentityName, singleLine = true,
-                    supportingText = { Text("Shown under the app name in the side menu.") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (!vm.vaultCodeSet) {
+                Group("Private space") {
+                    Text(
+                        "Set a secret code. Typing it in the calculator and pressing = opens a private dashboard. " +
+                            "After you save it, this section disappears from Settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(onClick = { showCode = true }) { Text("Set secret code") }
+                    if (showCode) {
+                        SetCodeDialog("Set secret code", onDismiss = { showCode = false },
+                            onSave = { vm.saveVaultCode(it); showCode = false })
+                    }
+                }
             }
             Group("App updates") { UpdateSection(vm) }
             Text(

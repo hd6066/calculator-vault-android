@@ -1,2 +1,3 @@
-- In-app "Check for updates" (Settings → App updates).
-- Signed releases, so future updates install over this version.
+- Side menu now shows only calculator items.
+- New private dashboard: set a secret code in Settings, then type it in the calculator and press = to open it.
+- Dashboard auto-locks when you leave the app; screenshots are blocked there.

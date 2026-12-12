@@ -26,7 +26,7 @@ fun AboutScreen(onBack: () -> Unit, onMenu: () -> Unit) {
             Text("Version $version", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Updates: Settings → App updates.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Standard and scientific calculator with history, light/dark/system themes.")
-            Text("Current build: calculator only (Phases 0–3). The encrypted vault, security and backup sections are planned and marked \"Soon\" in the menu.")
+            Text("Private features are protected by a secret code you set in Settings.")
             Text(
                 "Platform note: Android does not allow an ordinary app to hide other installed apps system-wide. This app will not claim to.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,

@@ -7,7 +7,8 @@
 | 2 Standard calculator + tests | Written, tests written, not run |
 | 3 Scientific calculator + tests | Written, tests written, not run |
 | Updater: in-app update check/download/install + signed release workflow | Written, not compiled (needs one-time setup: docs/UPDATING.md) |
-| 4–11 Vault, security, import/export, backup, app privacy, release | NOT started |
+| 5a Secret-code gate, separate private dashboard, minimal side menu, auto-lock, screenshot block | Written, not compiled |
+| 4, 5b–11 Vault, security, import/export, backup, app privacy, release | NOT started |
 
 ## Known limitations of this build
 - Vault, Decoy Vault, Security Center, App Privacy, Backup, Storage, Solver: placeholders only (marked "Soon"). No PIN/biometric yet, so no private content exists anywhere in the app.
@@ -21,3 +22,13 @@
 
 ## Platform reality (unchanged from kit)
 An ordinary Android app cannot hide other apps system-wide; App Privacy will be an honest dashboard, never a hiding claim.
+
+## Phase 5a notes (secret-code dashboard)
+- Side menu: Calculator, Scientific, History, Settings, About only. No vault entries, no vault name.
+- Setup: Settings → "Private space" → Set secret code (4–8 digits). After saving, that section disappears; the code can be changed inside the dashboard.
+- Open: type the code in the calculator, press `=`. A wrong number is just a normal calculation (no error, no hint).
+- Dashboard closes on: lock button, Back, leaving the app (auto-lock). Rotation does not lock.
+- Only a salted PBKDF2 hash of the code is stored (SharedPreferences). A 4–8 digit code is still weak against someone who can copy app data (needs root); Phase 5b moves it behind Android Keystore + biometrics.
+- No lockout on wrong guesses yet (a visible lockout would reveal the feature). Phase 5b adds silent throttling.
+- Screenshots/screen recording are blocked while the dashboard is open (switch in the dashboard). Turn it off if you need to record a bug.
+- Dashboard tiles are still "Soon": no files are stored or encrypted yet.

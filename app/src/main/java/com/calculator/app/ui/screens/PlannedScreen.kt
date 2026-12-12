@@ -15,27 +15,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.calculator.app.ui.components.ScreenScaffold
-import com.calculator.app.ui.nav.Destination
+import com.calculator.app.ui.nav.VaultItem
 
-/** Honest placeholder: nothing here stores, hides or encrypts anything yet. No private content is ever shown. */
+/** Honest placeholder: nothing here stores, hides or encrypts anything yet. */
 @Composable
-fun PlannedScreen(d: Destination, onBack: () -> Unit, onMenu: () -> Unit) {
-    ScreenScaffold(d.title, onBack, onMenu) {
+fun PlannedScreen(item: VaultItem, onBack: () -> Unit, onExit: () -> Unit) {
+    ScreenScaffold(item.title, onBack, onMenu = null, onExit = onExit, backLabel = "Back to dashboard") {
         Column(
             Modifier.fillMaxSize().padding(32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(d.icon, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.secondary)
+            Icon(item.icon, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.secondary)
             Text("Not available yet", style = MaterialTheme.typography.titleMedium)
-            Text("Planned: ${d.plannedPhase ?: ""}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(d.description, textAlign = TextAlign.Center)
+            Text("Planned: ${item.phase}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(item.description, textAlign = TextAlign.Center)
             Text(
-                "This build contains no vault storage or protection yet, so nothing here saves or hides your data.",
+                "This build has no vault storage yet, so nothing here saves, hides or encrypts your data.",
                 textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
-            Button(onClick = onBack) { Text("Back to calculator") }
+            Button(onClick = onBack) { Text("Back to dashboard") }
         }
     }
 }

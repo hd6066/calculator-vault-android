@@ -1,5 +1,7 @@
 package com.calculator.app.ui.nav
 
+import android.app.Activity
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -27,35 +30,71 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.calculator.app.AppViewModel
 import com.calculator.app.ui.calculator.CalculatorScreen
 import com.calculator.app.ui.screens.AboutScreen
 import com.calculator.app.ui.screens.HistoryScreen
 import com.calculator.app.ui.screens.PlannedScreen
 import com.calculator.app.ui.screens.SettingsScreen
+import com.calculator.app.ui.screens.VaultDashboardScreen
 import com.calculator.app.ui.theme.LocalCalcPalette
 import kotlinx.coroutines.launch
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
     var current by rememberSaveable { mutableStateOf(Destination.Calculator) }
+    var vaultItem by rememberSaveable { mutableStateOf<VaultItem?>(null) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
+    // Auto-lock: leaving the app (home, recents, another app) locks the dashboard. Rotation does not.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if ((context as? Activity)?.isChangingConfigurations != true) vm.lockVault()
+    }
+    LaunchedEffect(vm.vaultOpen) { if (!vm.vaultOpen) vaultItem = null }
+
+    // Block screenshots / recents thumbnail while the private dashboard is open.
+    DisposableEffect(vm.vaultOpen, vm.secureScreen) {
+        val window = (context as? Activity)?.window
+        if (vm.vaultOpen && vm.secureScreen) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+
+    if (vm.vaultOpen) {
+        BackHandler { if (vaultItem != null) vaultItem = null else vm.lockVault() }
+        val item = vaultItem
+        if (item == null) {
+            VaultDashboardScreen(vm, onOpen = { vaultItem = it }, onExit = vm::lockVault)
+        } else {
+            PlannedScreen(item, onBack = { vaultItem = null }, onExit = vm::lockVault)
+        }
+    } else {
+        PublicApp(vm, current, { current = it }, drawerState)
+    }
+}
+
+@Composable
+private fun PublicApp(vm: AppViewModel, current: Destination, setCurrent: (Destination) -> Unit, drawerState: DrawerState) {
+    val scope = rememberCoroutineScope()
     val openMenu: () -> Unit = { scope.launch { drawerState.open() } }
-    val goHome: () -> Unit = { current = Destination.Calculator }
+    val goHome: () -> Unit = { setCurrent(Destination.Calculator) }
 
     // Back: close drawer first, then return to the calculator, then leave the app.
     BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
@@ -63,15 +102,15 @@ fun AppRoot(vm: AppViewModel) {
 
     fun navigate(d: Destination) {
         when (d) {
-            Destination.Scientific -> { current = Destination.Calculator; vm.setScientific(true) }
-            Destination.Calculator -> { current = d; vm.setScientific(false) }
-            else -> current = d
+            Destination.Scientific -> { setCurrent(Destination.Calculator); vm.setScientific(true) }
+            Destination.Calculator -> { setCurrent(d); vm.setScientific(false) }
+            else -> setCurrent(d)
         }
         scope.launch { drawerState.close() }
     }
 
-    // The drawer slides in from the right (opened by the three-dot button); layout direction is flipped
-    // for the drawer container only and restored for everything inside it.
+    // The drawer slides in from the right (three-dot button); layout direction is flipped for the drawer
+    // container only and restored for everything inside it.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -85,11 +124,10 @@ fun AppRoot(vm: AppViewModel) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 when (current) {
                     Destination.Calculator, Destination.Scientific ->
-                        CalculatorScreen(vm, onOpenHistory = { current = Destination.History }, onOpenMenu = openMenu)
+                        CalculatorScreen(vm, onOpenHistory = { setCurrent(Destination.History) }, onOpenMenu = openMenu)
                     Destination.History -> HistoryScreen(vm, onBack = goHome, onMenu = openMenu, onUse = goHome)
                     Destination.Settings -> SettingsScreen(vm, onBack = goHome, onMenu = openMenu)
                     Destination.About -> AboutScreen(onBack = goHome, onMenu = openMenu)
-                    else -> PlannedScreen(current, onBack = goHome, onMenu = openMenu)
                 }
             }
         }
@@ -104,16 +142,12 @@ private fun DrawerContent(vm: AppViewModel, current: Destination, onNavigate: (D
         drawerContainerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            // Header: logo + branding + user-configurable identity
             Row(Modifier.padding(horizontal = 24.dp, vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).background(p.keyOp, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Calculate, contentDescription = null, tint = p.keyOpText)
                 }
                 Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Calculator", fontSize = 22.sp, color = p.displayText)
-                    Text(vm.identityName, fontSize = 13.sp, color = p.secondaryText)
-                }
+                Text("Calculator", fontSize = 22.sp, color = p.displayText)
             }
             Destination.entries.groupBy { it.section }.forEach { (section, items) ->
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), color = p.secondaryText.copy(alpha = 0.2f))
@@ -127,19 +161,15 @@ private fun DrawerContent(vm: AppViewModel, current: Destination, onNavigate: (D
                         Destination.Scientific -> current == Destination.Calculator && vm.scientificExpanded
                         else -> current == d
                     }
-                    val badge: (@Composable () -> Unit)? = if (d.plannedPhase != null) {
-                        ({ Text("Soon", fontSize = 11.sp, color = p.secondaryText) })
-                    } else null
                     NavigationDrawerItem(
                         label = { Text(d.title) },
                         icon = { Icon(d.icon, contentDescription = null) },
-                        badge = badge,
                         selected = selected,
                         onClick = { onNavigate(d) },
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                         colors = NavigationDrawerItemDefaults.colors(
                             selectedContainerColor = p.keyOp.copy(alpha = 0.28f),
-                            unselectedContainerColor = Color0,
+                            unselectedContainerColor = Color.Transparent,
                             selectedTextColor = p.accent,
                             unselectedTextColor = p.displayText,
                             selectedIconColor = p.accent,
@@ -151,5 +181,3 @@ private fun DrawerContent(vm: AppViewModel, current: Destination, onNavigate: (D
         }
     }
 }
-
-private val Color0 = androidx.compose.ui.graphics.Color.Transparent

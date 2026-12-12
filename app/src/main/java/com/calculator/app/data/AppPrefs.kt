@@ -7,6 +7,7 @@ import com.calculator.app.ui.theme.ThemeMode
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.Base64
 
 /** Phase 0-3 storage: SharedPreferences. Phase 4 migrates history to Room and settings to DataStore. */
 class AppPrefs(context: Context) {
@@ -31,9 +32,30 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("haptics", true)
         set(v) { sp.edit().putBoolean("haptics", v).apply() }
 
-    var identityName: String
-        get() = sp.getString("identity", "My Vault") ?: "My Vault"
-        set(v) { sp.edit().putString("identity", v).apply() }
+    var secureScreen: Boolean
+        get() = sp.getBoolean("secure_screen", true)
+        set(v) { sp.edit().putBoolean("secure_screen", v).apply() }
+
+    // Secret calculator code: only a salted hash is stored, never the code itself.
+    val vaultCodeSet: Boolean get() = sp.contains("vc_hash") && sp.contains("vc_salt")
+
+    fun saveVaultCode(code: String) {
+        val salt = CodeHasher.newSalt()
+        val hash = CodeHasher.hash(code, salt)
+        val enc = Base64.getEncoder()
+        sp.edit().putString("vc_salt", enc.encodeToString(salt)).putString("vc_hash", enc.encodeToString(hash)).apply()
+    }
+
+    fun verifyVaultCode(code: String): Boolean {
+        val salt = sp.getString("vc_salt", null) ?: return false
+        val hash = sp.getString("vc_hash", null) ?: return false
+        return try {
+            val dec = Base64.getDecoder()
+            CodeHasher.matches(code, dec.decode(salt), dec.decode(hash))
+        } catch (e: IllegalArgumentException) {
+            false
+        }
+    }
 
     fun loadHistory(): List<HistoryEntry> = try {
         val arr = JSONArray(sp.getString("history", "[]"))
