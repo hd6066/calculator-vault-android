@@ -1,4 +1,3 @@
-- Encrypted vault: add photos, videos and files from the private dashboard.
-- Photos open in a viewer with zoom; any item can be exported or deleted.
-- Originals are copied, never deleted. Exported copies are not encrypted.
-- Note: uninstalling the app erases the vault. Keep other copies for now.
+- New premium private dashboard: live counts, total encrypted size, animated cards.
+- Soft transitions when opening the dashboard and moving between sections.
+- Photo thumbnails fade in. Animations are skipped if you turned system animations off.

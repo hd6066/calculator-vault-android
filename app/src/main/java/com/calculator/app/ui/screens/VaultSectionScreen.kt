@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -187,7 +189,13 @@ private fun ThumbCell(vm: AppViewModel, e: VaultEntry, onClick: () -> Unit) {
         Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        bmp?.let { Image(it.asImageBitmap(), contentDescription = e.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        val fade by animateFloatAsState(if (bmp != null) 1f else 0f, tween(300), label = "thumbAlpha")
+        bmp?.let {
+            Image(
+                it.asImageBitmap(), contentDescription = e.name,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade }, contentScale = ContentScale.Crop,
+            )
+        }
     }
 }
 

@@ -9,6 +9,7 @@
 | Updater: in-app update check/download/install + signed release workflow | Written, not compiled (needs one-time setup: docs/UPDATING.md) |
 | 5a Secret-code gate, separate private dashboard, minimal side menu, auto-lock, screenshot block | Written, not compiled |
 | 6a Encrypted Photo/Video/File vault (import, grid, photo viewer, export, delete) | Written, not compiled; encryption logic checked with a Java port |
+| 7-ui Premium dashboard: gradient hero with live counts, animated counters, staggered entrance, press animations, soft screen transitions | Written, not compiled |
 | 4, 5b, 6b–11 Vault, security, import/export, backup, app privacy, release | NOT started |
 
 ## Known limitations of this build
@@ -43,3 +44,9 @@ An ordinary Android app cannot hide other apps system-wide; App Privacy will be 
 - Delete removes the files but does not securely overwrite flash storage.
 - Folder import, tags/search/favourites, decoy vault, biometrics and backup are not built.
 - Photo/video pickers use the Android system picker; no storage permissions are requested.
+
+## Premium dashboard notes
+- Hero card shows real numbers (photos, videos, files, total encrypted size) with count-up animation and a slow pulsing lock.
+- Cards reveal one after another; tiles spring slightly when pressed; moving between dashboard and sections slides softly; opening the dashboard from the calculator cross-fades.
+- If system animations are turned off (Android "Remove animations" / animation scale 0), decorative motion is skipped.
+- Tiles marked "Soon" are still not implemented.

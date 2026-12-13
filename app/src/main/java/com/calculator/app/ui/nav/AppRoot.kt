@@ -3,6 +3,17 @@ package com.calculator.app.ui.nav
 import android.app.Activity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +60,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.calculator.app.AppViewModel
 import com.calculator.app.ui.calculator.CalculatorScreen
+import com.calculator.app.ui.components.rememberReduceMotion
 import com.calculator.app.ui.screens.AboutScreen
 import com.calculator.app.ui.screens.HistoryScreen
 import com.calculator.app.ui.screens.PlannedScreen
@@ -83,21 +95,41 @@ fun AppRoot(vm: AppViewModel) {
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
-    if (vm.vaultOpen) {
-        BackHandler { if (vaultItem != null) vaultItem = null else vm.lockVault() }
-        val item = vaultItem
-        if (item == null) {
-            VaultDashboardScreen(vm, onOpen = { vaultItem = it }, onExit = vm::lockVault)
-        } else {
-            val kind = item.kind
-            if (kind != null) {
-                VaultSectionScreen(vm, item, kind, onBack = { vaultItem = null }, onExit = vm::lockVault)
-            } else {
-                PlannedScreen(item, onBack = { vaultItem = null }, onExit = vm::lockVault)
+    val reduceMotion = rememberReduceMotion()
+    Crossfade(
+        targetState = vm.vaultOpen,
+        animationSpec = if (reduceMotion) snap<Float>() else tween<Float>(320),
+        label = "appMode",
+    ) { open ->
+        if (open) {
+            BackHandler { if (vaultItem != null) vaultItem = null else vm.lockVault() }
+            AnimatedContent(
+                targetState = vaultItem,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else if (targetState != null) {
+                        (slideInHorizontally(tween(280)) { it / 6 } + fadeIn(tween(280))) togetherWith fadeOut(tween(160))
+                    } else {
+                        fadeIn(tween(280)) togetherWith (slideOutHorizontally(tween(280)) { it / 6 } + fadeOut(tween(200)))
+                    }
+                },
+                label = "vaultNav",
+            ) { item ->
+                if (item == null) {
+                    VaultDashboardScreen(vm, onOpen = { vaultItem = it }, onExit = vm::lockVault)
+                } else {
+                    val kind = item.kind
+                    if (kind != null) {
+                        VaultSectionScreen(vm, item, kind, onBack = { vaultItem = null }, onExit = vm::lockVault)
+                    } else {
+                        PlannedScreen(item, onBack = { vaultItem = null }, onExit = vm::lockVault)
+                    }
+                }
             }
+        } else {
+            PublicApp(vm, current, { current = it }, drawerState)
         }
-    } else {
-        PublicApp(vm, current, { current = it }, drawerState)
     }
 }
 
