@@ -33,6 +33,15 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("haptics", true)
         set(v) { sp.edit().putBoolean("haptics", v).apply() }
 
+    /** "Hide = move": delete the originals after they are safely stored. */
+    var deleteOriginals: Boolean
+        get() = sp.getBoolean("delete_originals", true)
+        set(v) { sp.edit().putBoolean("delete_originals", v).apply() }
+
+    var moveNoticeSeen: Boolean
+        get() = sp.getBoolean("move_notice_seen", false)
+        set(v) { sp.edit().putBoolean("move_notice_seen", v).apply() }
+
     var secureScreen: Boolean
         get() = sp.getBoolean("secure_screen", true)
         set(v) { sp.edit().putBoolean("secure_screen", v).apply() }

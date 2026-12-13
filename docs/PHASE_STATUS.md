@@ -69,3 +69,13 @@ An ordinary Android app cannot hide other apps system-wide; App Privacy will be 
 - Restore now says exactly what is wrong: wrong code / damaged recovery file (with its size, expected 71 bytes) / no Safe Copy in the folder.
 - If the code is wrong by exactly one look-alike character (5/S, 2/Z, 8/B, 6/G, 0/D) restore tries the corrections automatically.
 - Fixed a possible double-tap race when turning Safe Copy on.
+
+## Hide = move (0.7.0)
+- Setting "Delete originals after hiding" (on by default) on every vault section screen.
+- Safe order: 1) encrypt the item, 2) read the stored copy back, decrypt and compare its SHA-256 with the original, 3) if Safe Copy is on, copy to the safe folder and wait, 4) only then delete the originals. Any failure keeps the originals.
+- Android 11+: gallery photos/videos are deleted through Android's own confirmation dialog ("Allow Calculator to delete N items?"). It cannot be skipped by any app. If you decline, nothing is deleted.
+- Files from other folders/providers are deleted through the system file API when the provider allows it; otherwise the app tells you which ones to delete yourself.
+- Android 10 and older: a direct delete is tried and normally refused for other apps' files; the originals then stay and you are told.
+- With the toggle on, items are chosen with the system document picker (it needs write access); with it off, the Photo Picker is used and originals stay.
+- Items you hide are only in the vault afterwards. Turn on Safe Copy first, otherwise uninstalling the app loses them.
+- Deleted originals are gone, not moved to the gallery trash (Android's "delete" request is permanent).

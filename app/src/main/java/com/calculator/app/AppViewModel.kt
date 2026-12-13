@@ -1,8 +1,10 @@
 package com.calculator.app
 
 import android.app.Application
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -21,6 +23,7 @@ import com.calculator.app.update.UpdateManager
 import com.calculator.app.vault.CryptoException
 import com.calculator.app.vault.ImageUtil
 import com.calculator.app.vault.KeystoreCipher
+import com.calculator.app.vault.OriginalsRemover
 import com.calculator.app.vault.RecoveryCode
 import com.calculator.app.vault.SafeCopy
 import com.calculator.app.vault.VaultException
@@ -29,6 +32,7 @@ import com.calculator.app.vault.VaultKind
 import com.calculator.app.vault.VaultRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -74,6 +78,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private class PendingSetup(val tree: Uri, val code: String, val key: ByteArray, val verifier: ByteArray)
     private var pending: PendingSetup? = null
     private var resync = false
+
+    // "Hide = move": originals are deleted only after a verified copy exists (and Safe Copy is updated, if it is on)
+    private val remover = OriginalsRemover(app)
+    var deleteOriginals by mutableStateOf(prefs.deleteOriginals); private set
+    var moveNoticeSeen by mutableStateOf(prefs.moveNoticeSeen); private set
+    class PendingDelete(val sender: IntentSender, val count: Int)
+    var pendingDelete by mutableStateOf<PendingDelete?>(null); private set
+    private var awaitingDelete = 0
 
     var calc by mutableStateOf(CalcState()); private set
     val history = mutableStateListOf<HistoryEntry>().apply { addAll(prefs.loadHistory()) }
@@ -136,6 +148,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         thumbCache.evictAll()
         cancelSafeSetup()
         safeMessage = null
+        pendingDelete = null
     }
 
     fun beginExternal() { externalPending = true }
@@ -149,32 +162,93 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Copies the chosen files into the encrypted vault. Originals are never modified or deleted. */
+    /**
+     * Copies the chosen files into the encrypted vault. With "delete originals" on, every copy is first verified (decrypted and
+     * hash-compared), Safe Copy is brought up to date if it is on, and only then are the originals deleted.
+     */
     fun importUris(uris: List<Uri>, kind: VaultKind) {
         endExternal()
         if (uris.isEmpty()) return
+        val move = deleteOriginals
         viewModelScope.launch {
             var ok = 0
             var failed = 0
+            val stored = mutableListOf<Uri>()
             for ((i, u) in uris.withIndex()) {
                 vaultBusy = "Encrypting ${i + 1} of ${uris.size}…"
                 try {
-                    withContext(Dispatchers.IO) { vault.import(u, kind) }
+                    withContext(Dispatchers.IO) { vault.import(u, kind, verify = move) }
                     ok++
+                    stored += u
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     failed++
                 }
             }
-            vaultBusy = null
-            vaultMessage = buildString {
-                append("$ok added")
-                if (failed > 0) append(", $failed failed")
-                if (ok > 0) append(". The originals are still on your phone. Delete them yourself after checking the copies here.")
-            }
             refreshVault()
-            if (ok > 0) syncSafe()
+            var safeOk = true
+            if (ok > 0 && safeEnabled) {
+                while (safeBusy != null) delay(200)
+                vaultBusy = "Updating Safe Copy…"
+                safeOk = syncSafeNow()
+            }
+            val msg = StringBuilder("$ok added")
+            if (failed > 0) msg.append(", $failed failed (those originals were not touched)")
+            if (ok > 0) {
+                when {
+                    !move -> msg.append(". The originals are still on your phone.")
+                    !safeOk -> msg.append(". Originals were NOT deleted because Safe Copy could not be updated. Fix Safe Copy, then delete them yourself.")
+                    else -> {
+                        vaultBusy = "Removing originals…"
+                        msg.append(". ").append(removeOriginals(stored))
+                    }
+                }
+            }
+            vaultBusy = null
+            vaultMessage = msg.toString()
+        }
+    }
+
+    private suspend fun removeOriginals(uris: List<Uri>): String {
+        val plan = withContext(Dispatchers.IO) { remover.plan(uris) }
+        val parts = mutableListOf<String>()
+        var failed = plan.unsupported
+        if (plan.docUris.isNotEmpty()) {
+            val (d, f) = withContext(Dispatchers.IO) { remover.deleteDocs(plan.docUris) }
+            if (d > 0) parts += "$d original(s) deleted"
+            failed += f
+        }
+        if (plan.mediaUris.isNotEmpty()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val sender = withContext(Dispatchers.IO) { remover.createDeleteRequest(plan.mediaUris) }
+                if (sender != null) {
+                    pendingDelete = PendingDelete(sender, plan.mediaUris.size)
+                    parts += "please confirm deleting ${plan.mediaUris.size} original(s) from your gallery"
+                } else {
+                    failed += plan.mediaUris.size
+                }
+            } else {
+                val (d, f) = withContext(Dispatchers.IO) { remover.deleteMediaDirect(plan.mediaUris) }
+                if (d > 0) parts += "$d original(s) deleted"
+                failed += f
+            }
+        }
+        if (failed > 0) parts += "$failed original(s) could not be deleted automatically: delete them yourself in your gallery or Files app"
+        return parts.joinToString("; ").replaceFirstChar { it.uppercase() } + "."
+    }
+
+    fun consumePendingDelete() {
+        awaitingDelete = pendingDelete?.count ?: 0
+        pendingDelete = null
+    }
+
+    fun onOriginalsDeleteResult(deleted: Boolean) {
+        endExternal()
+        vaultMessage = if (deleted) {
+            "$awaitingDelete original(s) deleted from your gallery. Your hidden copies are in the vault."
+        } else {
+            "The originals were not deleted (you declined). Your hidden copies are safe in the vault; delete the originals yourself when you are ready."
         }
     }
 
@@ -232,6 +306,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSecureScreen(v: Boolean) { secureScreen = v; prefs.secureScreen = v }
+    fun updateDeleteOriginals(v: Boolean) { deleteOriginals = v; prefs.deleteOriginals = v }
+    fun markMoveNoticeSeen() { moveNoticeSeen = true; prefs.moveNoticeSeen = true }
 
     // ---- Safe Copy ----
     fun dismissSafeMessage() { safeMessage = null }
@@ -309,26 +385,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Copies new items to the safe folder and waits for it. True if Safe Copy is off or everything is copied. */
+    private suspend fun syncSafeNow(): Boolean {
+        if (!safeEnabled) return true
+        val tree = prefs.safeTreeUri?.let { Uri.parse(it) } ?: return false
+        safeBusy = "Checking…"
+        var note: String
+        var success = false
+        try {
+            val key = prefs.safeKey() ?: throw VaultException("The Safe Copy key is missing. Turn Safe Copy off and on again.")
+            val n = withContext(Dispatchers.IO) { safe.sync(tree, key) { i, total -> safeBusy = "Copying $i of $total…" } }
+            key.fill(0)
+            note = if (n > 0) "$n item(s) copied to the safe folder." else "Everything is already copied."
+            success = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            note = safeError(e)
+        }
+        safeBusy = null
+        safeMessage = note
+        refreshSafeStatus()
+        return success
+    }
+
     fun syncSafe() {
         if (!safeEnabled) return
         if (safeBusy != null) { resync = true; return }
-        val tree = prefs.safeTreeUri?.let { Uri.parse(it) } ?: return
         viewModelScope.launch {
-            safeBusy = "Checking…"
-            var note: String
-            try {
-                val key = prefs.safeKey() ?: throw VaultException("The Safe Copy key is missing. Turn Safe Copy off and on again.")
-                val n = withContext(Dispatchers.IO) { safe.sync(tree, key) { i, total -> safeBusy = "Copying $i of $total…" } }
-                key.fill(0)
-                note = if (n > 0) "$n item(s) copied to the safe folder." else "Everything is already copied."
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                note = safeError(e)
-            }
-            safeBusy = null
-            safeMessage = note
-            refreshSafeStatus()
+            syncSafeNow()
             if (resync) { resync = false; syncSafe() }
         }
     }

@@ -10,6 +10,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
+import java.io.OutputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
@@ -52,7 +55,7 @@ class VaultRepository(private val context: Context) {
         return dirs.mapNotNull { d -> runCatching { readMeta(d.name).entry }.getOrNull() }.sortedByDescending { it.addedAt }
     }
 
-    fun import(uri: Uri, kind: VaultKind): VaultEntry {
+    fun import(uri: Uri, kind: VaultKind, verify: Boolean = false): VaultEntry {
         val id = UUID.randomUUID().toString()
         val d = dir(id).apply { mkdirs() }
         try {
@@ -60,10 +63,21 @@ class VaultRepository(private val context: Context) {
             val mime = cr.getType(uri) ?: "application/octet-stream"
             val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
             var size = 0L
+            val md = MessageDigest.getInstance("SHA-256")
             (cr.openInputStream(uri) ?: throw VaultException("Cannot open the selected file.")).use { raw ->
                 val counting = CountingInputStream(raw)
-                File(d, "data.enc").outputStream().buffered().use { out -> ChunkedAead.encrypt(key, counting, out) }
+                File(d, "data.enc").outputStream().buffered().use { out -> ChunkedAead.encrypt(key, DigestInputStream(counting, md), out) }
                 size = counting.count
+            }
+            if (verify) {
+                // Read the stored copy back, decrypt it and compare its hash with the original's, before anyone may delete the original.
+                val check = MessageDigest.getInstance("SHA-256")
+                val sink = object : OutputStream() {
+                    override fun write(b: Int) { check.update(b.toByte()) }
+                    override fun write(b: ByteArray, off: Int, len: Int) { check.update(b, off, len) }
+                }
+                File(d, "data.enc").inputStream().buffered().use { ChunkedAead.decrypt(key, it, sink) }
+                if (!MessageDigest.isEqual(md.digest(), check.digest())) throw VaultException("The stored copy did not match the original.")
             }
             var hasThumb = false
             if (kind == VaultKind.PHOTO) {

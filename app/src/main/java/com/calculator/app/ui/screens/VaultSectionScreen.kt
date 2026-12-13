@@ -1,8 +1,10 @@
 package com.calculator.app.ui.screens
 
+import android.app.Activity
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -45,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.calculator.app.AppViewModel
 import com.calculator.app.ui.components.ScreenScaffold
 import com.calculator.app.ui.nav.VaultItem
+import com.calculator.app.vault.OpenDocumentsForMove
 import com.calculator.app.vault.VaultEntry
 import com.calculator.app.vault.VaultKind
 import java.text.DateFormat
@@ -81,12 +85,26 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
     var viewing by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<VaultEntry?>(null) }
     var exportId by remember { mutableStateOf<String?>(null) }
+    var showNotice by remember { mutableStateOf(false) }
 
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         vm.importUris(uris, kind)
     }
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         vm.importUris(uris, kind)
+    }
+    val pickMove = rememberLauncherForActivityResult(OpenDocumentsForMove()) { uris -> vm.importUris(uris, kind) }
+    val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        vm.onOriginalsDeleteResult(res.resultCode == Activity.RESULT_OK)
+    }
+    // Android's own "allow Calculator to delete these?" confirmation, launched once the originals are ready to be removed.
+    val pd = vm.pendingDelete
+    LaunchedEffect(pd) {
+        if (pd != null) {
+            vm.beginExternal()
+            vm.consumePendingDelete()
+            deleteLauncher.launch(IntentSenderRequest.Builder(pd.sender).build())
+        }
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val id = exportId
@@ -96,10 +114,14 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
 
     fun add() {
         vm.beginExternal()
+        val move = vm.deleteOriginals // moving needs write access, so the document picker is used instead of the photo picker
         when (kind) {
-            VaultKind.PHOTO -> pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            VaultKind.VIDEO -> pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-            VaultKind.FILE -> pickFiles.launch(arrayOf("*/*"))
+            VaultKind.PHOTO ->
+                if (move) pickMove.launch(arrayOf("image/*")) else pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            VaultKind.VIDEO ->
+                if (move) pickMove.launch(arrayOf("video/*")) else pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            VaultKind.FILE ->
+                if (move) pickMove.launch(arrayOf("*/*")) else pickFiles.launch(arrayOf("*/*"))
         }
     }
 
@@ -120,12 +142,30 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = { add() }, enabled = vm.vaultBusy == null) {
+                Button(onClick = { if (vm.deleteOriginals && !vm.moveNoticeSeen) showNotice = true else add() }, enabled = vm.vaultBusy == null) {
                     Icon(Icons.Outlined.Add, null)
                     Spacer(Modifier.width(8.dp))
                     Text("Add")
                 }
                 Text("${items.size} items", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Delete originals after hiding")
+                    Text(
+                        if (vm.deleteOriginals) "Once a verified copy is stored, the originals are removed from your gallery. Android asks you to confirm."
+                        else "Originals stay where they are.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = vm.deleteOriginals, onCheckedChange = vm::updateDeleteOriginals)
+            }
+            if (vm.deleteOriginals && !vm.safeEnabled) {
+                Text(
+                    "Safe Copy is off: if you uninstall the app, hidden items are lost for good. Turn it on in Safe Copy.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
             }
             vm.vaultBusy?.let {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -163,6 +203,21 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
                 }
             }
         }
+    }
+
+    if (showNotice) {
+        AlertDialog(
+            onDismissRequest = { showNotice = false },
+            title = { Text("Originals will be deleted") },
+            text = {
+                Text(
+                    "After an item is safely stored (and copied to Safe Copy, if it is on), the original is deleted from your gallery or folder. " +
+                        "Android will ask you to confirm. You can switch this off with the toggle on this screen.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { showNotice = false; vm.markMoveNoticeSeen(); add() }) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { showNotice = false }) { Text("Cancel") } },
+        )
     }
 
     deleting?.let { e ->

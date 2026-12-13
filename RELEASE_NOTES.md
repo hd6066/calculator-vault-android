@@ -1,4 +1,3 @@
-- Safe Copy: you now retype the recovery code when turning it on, so mistakes are caught immediately.
-- New "Check my recovery code" button to test your paper note without reinstalling.
-- Clearer errors on restore, and automatic correction of one misread look-alike character (5/S, 2/Z, 8/B, 6/G, 0/D).
-- Fixed a rare double-tap problem when turning Safe Copy on.
+- Hide now MOVES: after a verified encrypted copy is stored (and Safe Copy is updated), the originals are deleted from your gallery.
+- Android asks you to confirm gallery deletions; if you decline, nothing is deleted.
+- Switch "Delete originals after hiding" on each vault screen (on by default). Turn on Safe Copy first.
