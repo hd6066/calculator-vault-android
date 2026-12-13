@@ -71,7 +71,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var safeBusy by mutableStateOf<String?>(null); private set
     var safeMessage by mutableStateOf<String?>(null); private set
     var recoveryCodeShown by mutableStateOf<String?>(null); private set
-    private class PendingSetup(val tree: Uri, val key: ByteArray, val verifier: ByteArray)
+    private class PendingSetup(val tree: Uri, val code: String, val key: ByteArray, val verifier: ByteArray)
     private var pending: PendingSetup? = null
     private var resync = false
 
@@ -260,7 +260,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (made == null) {
                     safeMessage = "This folder already contains a Safe Copy. Choose an empty folder, or use Restore."
                 } else {
-                    pending = PendingSetup(tree, made.third, made.second)
+                    pending = PendingSetup(tree, made.first, made.third, made.second)
                     recoveryCodeShown = RecoveryCode.format(made.first)
                 }
             } catch (e: CancellationException) {
@@ -278,23 +278,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         recoveryCodeShown = null
     }
 
-    /** Step 2: user confirmed the recovery code is written down. Turns Safe Copy on and copies existing items. */
-    fun confirmSafeSetup() {
+    /** Step 2: the user retyped the recovery code from their paper note. Turns Safe Copy on and copies existing items. */
+    fun confirmSafeSetup(typed: String) {
         val p = pending ?: return
+        if (safeBusy != null) return
+        if (RecoveryCode.normalize(typed) != p.code) {
+            safeMessage = "The code you typed does not match the code shown. Compare it with your paper note and try again."
+            return
+        }
+        safeBusy = "Turning on…"
+        pending = null // a second tap can no longer start a second run
         viewModelScope.launch {
-            safeBusy = "Turning on…"
             try {
                 withContext(Dispatchers.IO) {
                     safe.writeVerifier(p.tree, p.verifier)
                     prefs.saveSafe(p.tree.toString(), KeystoreCipher.encrypt(p.key))
                 }
-                cancelSafeSetup()
+                p.key.fill(0)
+                recoveryCodeShown = null
                 safeEnabled = true
                 safeBusy = null
                 syncSafe()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                pending = p // let the user try again
                 safeBusy = null
                 safeMessage = safeError(e)
             }
@@ -349,6 +357,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         safeMessage = "Safe Copy is off. Files already in the folder stay there, but new items will not be copied."
     }
 
+    /** Tests a recovery code against the safe folder and this phone's stored key, without changing anything. */
+    fun checkRecoveryCode(input: String) {
+        val code = RecoveryCode.normalize(input)
+        if (code == null) {
+            safeMessage = "That is not a valid recovery code. It has 32 letters and digits."
+            return
+        }
+        val tree = prefs.safeTreeUri?.let { Uri.parse(it) } ?: return
+        viewModelScope.launch {
+            safeBusy = "Checking…"
+            var note: String
+            try {
+                note = withContext(Dispatchers.IO) {
+                    val verifier = safe.readVerifier(tree) ?: throw VaultException("The recovery file is missing from the safe folder.")
+                    when (val r = RecoveryCode.checkVerifierFile(code, verifier)) {
+                        is RecoveryCode.VerifierCheck.Ok -> {
+                            val stored = prefs.safeKey()
+                            val same = stored != null && stored.contentEquals(r.key)
+                            r.key.fill(0)
+                            stored?.fill(0)
+                            if (same) "This recovery code is CORRECT. You can use it to restore."
+                            else "The code matches the folder, but this phone's saved key is different. Turn Safe Copy off and on again with a new folder."
+                        }
+                        RecoveryCode.VerifierCheck.WrongCode ->
+                            "This code does NOT match. Check look-alike characters: 5 and S, 2 and Z, 8 and B, 6 and G, 0 and D."
+                        RecoveryCode.VerifierCheck.Damaged ->
+                            "The recovery file in the safe folder is damaged (${verifier.size} bytes, expected ${RecoveryCode.VERIFIER_SIZE})."
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                note = safeError(e)
+            }
+            safeBusy = null
+            safeMessage = note
+        }
+    }
+
     /** After reinstalling: brings items back from a Safe Copy folder using the recovery code. */
     fun restoreFromFolder(tree: Uri, codeInput: String) {
         val code = RecoveryCode.normalize(codeInput)
@@ -360,17 +407,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             safeBusy = "Checking code…"
             var note: String
             try {
-                val (ok, bad) = withContext(Dispatchers.IO) {
+                val (ok, bad, corrected) = withContext(Dispatchers.IO) {
                     safe.persist(tree)
                     val verifier = safe.readVerifier(tree) ?: throw VaultException("No Safe Copy found in this folder.")
-                    val key = RecoveryCode.openVerifierFile(code, verifier) ?: throw VaultException("Wrong recovery code.")
+                    var found: ByteArray? = when (val r = RecoveryCode.checkVerifierFile(code, verifier)) {
+                        is RecoveryCode.VerifierCheck.Ok -> r.key
+                        RecoveryCode.VerifierCheck.Damaged ->
+                            throw VaultException("The recovery file in this folder is damaged (${verifier.size} bytes, expected ${RecoveryCode.VERIFIER_SIZE}).")
+                        RecoveryCode.VerifierCheck.WrongCode -> null
+                    }
+                    var fixed = false
+                    if (found == null) {
+                        // Often one look-alike character was misread when copying the code (5/S, 2/Z, 8/B, 6/G, 0/D).
+                        val fixes = RecoveryCode.candidateFixes(code)
+                        for ((i, c) in fixes.withIndex()) {
+                            safeBusy = "Trying to correct a misread character ${i + 1} of ${fixes.size}…"
+                            val r = RecoveryCode.checkVerifierFile(c, verifier)
+                            if (r is RecoveryCode.VerifierCheck.Ok) { found = r.key; fixed = true; break }
+                        }
+                    }
+                    val key = found ?: throw VaultException(
+                        "Wrong recovery code. Check look-alike characters: 5 and S, 2 and Z, 8 and B, 6 and G, 0 and D."
+                    )
                     val res = safe.restore(tree, key) { i, total -> safeBusy = "Restoring $i of $total…" }
                     prefs.saveSafe(tree.toString(), KeystoreCipher.encrypt(key))
                     key.fill(0)
-                    res
+                    Triple(res.first, res.second, fixed)
                 }
                 safeEnabled = true
-                note = "Restored $ok item(s)" + (if (bad > 0) ", $bad could not be restored" else "") + ". Safe Copy is on again."
+                note = "Restored $ok item(s)" + (if (bad > 0) ", $bad could not be restored" else "") +
+                    (if (corrected) ". One look-alike character in your code was corrected, so check your paper note" else "") +
+                    ". Safe Copy is on again."
                 refreshVault()
                 refreshSafeStatus()
             } catch (e: CancellationException) {

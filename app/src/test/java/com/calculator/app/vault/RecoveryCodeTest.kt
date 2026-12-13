@@ -47,4 +47,23 @@ class RecoveryCodeTest {
         assertNull(RecoveryCode.openVerifierFile(code, ByteArray(10), fast))
         assertNotNull(RecoveryCode.openVerifierFile(code, file, fast))
     }
+
+    @Test fun verifierResultsAreDistinct() {
+        val code = RecoveryCode.generate()
+        val (file, _) = RecoveryCode.makeVerifierFile(code, fast)
+        assertEquals(RecoveryCode.VERIFIER_SIZE, file.size)
+        assertTrue(RecoveryCode.checkVerifierFile(code, file, fast) is RecoveryCode.VerifierCheck.Ok)
+        assertTrue(RecoveryCode.checkVerifierFile(RecoveryCode.generate(), file, fast) === RecoveryCode.VerifierCheck.WrongCode)
+        assertTrue(RecoveryCode.checkVerifierFile(code, file.copyOf(40), fast) === RecoveryCode.VerifierCheck.Damaged)
+        assertTrue(RecoveryCode.checkVerifierFile(code, ByteArray(0), fast) === RecoveryCode.VerifierCheck.Damaged)
+    }
+
+    @Test fun oneLookAlikeMistakeCanBeFound() {
+        val code = "5".repeat(10) + "2".repeat(11) + "A".repeat(11)
+        val typed = "S" + code.substring(1) // 5 misread as S
+        assertTrue(code in RecoveryCode.candidateFixes(typed))
+        val (file, _) = RecoveryCode.makeVerifierFile(code, fast)
+        val hit = RecoveryCode.candidateFixes(typed).firstOrNull { RecoveryCode.checkVerifierFile(it, file, fast) is RecoveryCode.VerifierCheck.Ok }
+        assertEquals(code, hit)
+    }
 }

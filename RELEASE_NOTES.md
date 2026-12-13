@@ -1,4 +1,4 @@
-- New: Safe Copy. Keeps an encrypted copy of your vault in a folder you choose, so you can restore it after uninstalling.
-- Recovery code (32 characters) is shown once: write it down. Without it the copy cannot be opened.
-- New items are copied automatically; deleting an item also removes its copy.
-- Dashboard shows whether Safe Copy is on.
+- Safe Copy: you now retype the recovery code when turning it on, so mistakes are caught immediately.
+- New "Check my recovery code" button to test your paper note without reinstalling.
+- Clearer errors on restore, and automatic correction of one misread look-alike character (5/S, 2/Z, 8/B, 6/G, 0/D).
+- Fixed a rare double-tap problem when turning Safe Copy on.

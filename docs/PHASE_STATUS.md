@@ -62,3 +62,10 @@ An ordinary Android app cannot hide other apps system-wide; App Privacy will be 
 - If you lose the recovery code, the copy cannot be opened by anyone. If you delete the folder, the copy is gone. Choosing a cloud-synced folder (e.g. Google Drive's provider) also protects against losing the phone, but needs that provider to work with the file picker.
 - Works only while the folder is reachable (SD card inserted, cloud account signed in). Problems are shown on the Safe Copy screen.
 - Copies happen while the app is open; there is no background service.
+
+## Safe Copy 0.6.1 changes
+- Setup now asks you to retype the recovery code from your paper note before it turns on, so a misread character is caught immediately.
+- New "Check my recovery code" button (Safe Copy screen, while it is on): verifies the code against the safe folder AND this phone's saved key, without uninstalling.
+- Restore now says exactly what is wrong: wrong code / damaged recovery file (with its size, expected 71 bytes) / no Safe Copy in the folder.
+- If the code is wrong by exactly one look-alike character (5/S, 2/Z, 8/B, 6/G, 0/D) restore tries the corrections automatically.
+- Fixed a possible double-tap race when turning Safe Copy on.

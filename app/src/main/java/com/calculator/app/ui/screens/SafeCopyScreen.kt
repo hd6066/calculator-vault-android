@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,12 +43,14 @@ import com.calculator.app.ui.components.ScreenScaffold
 import com.calculator.app.ui.theme.LocalCalcPalette
 import com.calculator.app.vault.RecoveryCode
 
+private fun cleanCodeInput(v: String) = v.filter { it.isLetterOrDigit() || it == '-' || it == ' ' }.take(48)
+
 @Composable
 fun SafeCopyScreen(vm: AppViewModel, onBack: () -> Unit, onExit: () -> Unit) {
     val p = LocalCalcPalette.current
     var restoreTree by remember { mutableStateOf<Uri?>(null) }
     var confirmOff by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(false) }
+    var checkDialog by remember { mutableStateOf(false) }
 
     val setupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         vm.endExternal()
@@ -63,6 +64,7 @@ fun SafeCopyScreen(vm: AppViewModel, onBack: () -> Unit, onExit: () -> Unit) {
 
     val code = vm.recoveryCodeShown
     val busy = vm.safeBusy
+    var typed by remember(code) { mutableStateOf("") }
 
     ScreenScaffold("Safe Copy", onBack, onMenu = null, onExit = onExit, backLabel = "Back to dashboard") {
         Column(
@@ -84,7 +86,7 @@ fun SafeCopyScreen(vm: AppViewModel, onBack: () -> Unit, onExit: () -> Unit) {
             }
             vm.safeMessage?.let { msg ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(msg, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text(msg, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
                     TextButton(onClick = vm::dismissSafeMessage) { Text("OK") }
                 }
             }
@@ -101,17 +103,23 @@ fun SafeCopyScreen(vm: AppViewModel, onBack: () -> Unit, onExit: () -> Unit) {
                             fontFamily = FontFamily.Monospace, fontSize = 20.sp, color = p.accent, lineHeight = 30.sp,
                         )
                         Text(
-                            "Write it on paper now and keep it somewhere safe. It is shown only once and is not stored on this phone. " +
-                                "Without it nobody can open your Safe Copy, not even us.",
+                            "Write it on paper now, letter by letter, and keep it somewhere safe. It is shown only once and is not stored on this phone. " +
+                                "Without it nobody can open your Safe Copy, not even us. Be careful with look-alikes: 5 and S, 2 and Z, 8 and B, 6 and G, 0 and D.",
                             style = MaterialTheme.typography.bodySmall, color = p.secondaryText,
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = saved, onCheckedChange = { saved = it })
-                        Text("I have written down the recovery code.", Modifier.weight(1f))
-                    }
-                    Button(onClick = { vm.confirmSafeSetup(); saved = false }, enabled = saved && busy == null) { Text("Turn on Safe Copy") }
-                    TextButton(onClick = { vm.cancelSafeSetup(); saved = false }) { Text("Cancel") }
+                    OutlinedTextField(
+                        value = typed, onValueChange = { typed = cleanCodeInput(it) },
+                        label = { Text("Type the code from your paper note") },
+                        minLines = 2,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Text, autoCorrect = false),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = { vm.confirmSafeSetup(typed) },
+                        enabled = RecoveryCode.normalize(typed) != null && busy == null,
+                    ) { Text("Turn on Safe Copy") }
+                    TextButton(onClick = vm::cancelSafeSetup) { Text("Cancel") }
                 }
                 !vm.safeEnabled -> {
                     Button(onClick = { vm.beginExternal(); setupPicker.launch(null) }, enabled = busy == null) { Text("Choose a folder and turn on") }
@@ -136,9 +144,11 @@ fun SafeCopyScreen(vm: AppViewModel, onBack: () -> Unit, onExit: () -> Unit) {
                         )
                     }
                     Button(onClick = { vm.syncSafe() }, enabled = busy == null) { Text("Copy now") }
+                    OutlinedButton(onClick = { checkDialog = true }, enabled = busy == null) { Text("Check my recovery code") }
                     OutlinedButton(onClick = { confirmOff = true }, enabled = busy == null) { Text("Turn off") }
                     Text(
-                        "New items are copied automatically after you add them. Items you delete in the vault are deleted from the safe folder too.",
+                        "Check your recovery code now, while you still have the app: it tells you whether your paper note is correct. " +
+                            "New items are copied automatically after you add them. Items you delete in the vault are deleted from the safe folder too.",
                         style = MaterialTheme.typography.bodySmall, color = p.secondaryText,
                     )
                 }
@@ -153,7 +163,10 @@ fun SafeCopyScreen(vm: AppViewModel, onBack: () -> Unit, onExit: () -> Unit) {
     }
 
     restoreTree?.let { tree ->
-        RestoreCodeDialog(onDismiss = { restoreTree = null }, onRestore = { vm.restoreFromFolder(tree, it); restoreTree = null })
+        CodeDialog("Enter recovery code", "Restore", onDismiss = { restoreTree = null }, onSubmit = { vm.restoreFromFolder(tree, it); restoreTree = null })
+    }
+    if (checkDialog) {
+        CodeDialog("Check recovery code", "Check", onDismiss = { checkDialog = false }, onSubmit = { vm.checkRecoveryCode(it); checkDialog = false })
     }
     if (confirmOff) {
         AlertDialog(
@@ -167,18 +180,17 @@ fun SafeCopyScreen(vm: AppViewModel, onBack: () -> Unit, onExit: () -> Unit) {
 }
 
 @Composable
-private fun RestoreCodeDialog(onDismiss: () -> Unit, onRestore: (String) -> Unit) {
+private fun CodeDialog(title: String, action: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     val valid = RecoveryCode.normalize(text) != null
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Enter recovery code") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = text,
-                    onValueChange = { v -> text = v.filter { it.isLetterOrDigit() || it == '-' || it == ' ' }.take(40) },
-                    singleLine = false, minLines = 2,
+                    value = text, onValueChange = { text = cleanCodeInput(it) },
+                    minLines = 2,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Text, autoCorrect = false),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -189,7 +201,7 @@ private fun RestoreCodeDialog(onDismiss: () -> Unit, onRestore: (String) -> Unit
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onRestore(text) }, enabled = valid) { Text("Restore") } },
+        confirmButton = { TextButton(onClick = { onSubmit(text) }, enabled = valid) { Text(action) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

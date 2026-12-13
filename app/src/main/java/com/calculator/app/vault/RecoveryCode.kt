@@ -80,16 +80,37 @@ object RecoveryCode {
         return (MAGIC + salt + seal(key, PROOF, AAD_VERIFIER)) to key
     }
 
-    /** The key if [code] is right for this verifier file, otherwise null. */
-    fun openVerifierFile(code: String, file: ByteArray, iterations: Int = ITERATIONS): ByteArray? {
-        if (file.size < 4 + 16 + 12 + 16 || !file.copyOfRange(0, 4).contentEquals(MAGIC)) return null
+    sealed class VerifierCheck {
+        class Ok(val key: ByteArray) : VerifierCheck()
+        object WrongCode : VerifierCheck()
+        object Damaged : VerifierCheck()
+    }
+
+    /** Exact size of a valid recovery.cvk file (71 bytes). */
+    val VERIFIER_SIZE: Int get() = 4 + 16 + 12 + PROOF.size + 16
+
+    /** Tells "wrong code" apart from "the recovery file itself is damaged / not ours". */
+    fun checkVerifierFile(code: String, file: ByteArray, iterations: Int = ITERATIONS): VerifierCheck {
+        if (file.size != VERIFIER_SIZE || !file.copyOfRange(0, 4).contentEquals(MAGIC)) return VerifierCheck.Damaged
         val key = deriveKey(code, file.copyOfRange(4, 20), iterations)
         return try {
-            if (open(key, file.copyOfRange(20, file.size), AAD_VERIFIER).contentEquals(PROOF)) key else null
+            if (open(key, file.copyOfRange(20, file.size), AAD_VERIFIER).contentEquals(PROOF)) VerifierCheck.Ok(key) else VerifierCheck.WrongCode
         } catch (e: CryptoException) {
-            null
+            VerifierCheck.WrongCode
         }
     }
+
+    /** The key if [code] is right for this verifier file, otherwise null. */
+    fun openVerifierFile(code: String, file: ByteArray, iterations: Int = ITERATIONS): ByteArray? =
+        (checkVerifierFile(code, file, iterations) as? VerifierCheck.Ok)?.key
+
+    private val LOOKALIKES = mapOf(
+        '5' to 'S', 'S' to '5', '2' to 'Z', 'Z' to '2', '8' to 'B', 'B' to '8', '6' to 'G', 'G' to '6', '0' to 'D', 'D' to '0',
+    )
+
+    /** Codes that differ from [code] by ONE easily misread character (5/S, 2/Z, 8/B, 6/G, 0/D). */
+    fun candidateFixes(code: String): List<String> =
+        code.indices.mapNotNull { i -> LOOKALIKES[code[i]]?.let { code.substring(0, i) + it + code.substring(i + 1) } }
 
     fun itemAad(id: String): ByteArray = id.toByteArray(Charsets.US_ASCII)
 }
