@@ -14,8 +14,8 @@ android {
         applicationId = "com.calculator.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 500
-        versionName = (project.findProperty("appVersionName") as String?) ?: "0.5.0"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 600
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.6.0"
     }
 
     signingConfigs {
@@ -62,6 +62,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 
     testImplementation("junit:junit:4.13.2")
 }

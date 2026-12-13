@@ -87,13 +87,17 @@ fun VaultDashboardScreen(vm: AppViewModel, onOpen: (VaultItem) -> Unit, onExit: 
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Reveal(shown, 0, reduce) { Hero(photos, videos, files, totalBytes, reduce) }
+                Reveal(shown, 0, reduce) { Hero(photos, videos, files, totalBytes, vm.safeEnabled, reduce) }
             }
             itemsIndexed(VaultItem.entries) { i, item ->
                 val kind = item.kind
-                val tag = if (kind == null) "Soon" else "${vm.vaultItems.count { it.kind == kind }} items"
+                val tag = when {
+                    kind != null -> "${vm.vaultItems.count { it.kind == kind }} items"
+                    item == VaultItem.SafeCopy -> if (vm.safeEnabled) "On" else "Off"
+                    else -> "Soon"
+                }
                 Reveal(shown, i + 1, reduce) {
-                    PremiumTile(item.icon, item.title, tag, implemented = kind != null) { onOpen(item) }
+                    PremiumTile(item.icon, item.title, tag, implemented = kind != null || item.ready) { onOpen(item) }
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -141,7 +145,7 @@ private fun Reveal(shown: Boolean, index: Int, reduce: Boolean, content: @Compos
 }
 
 @Composable
-private fun Hero(photos: Int, videos: Int, files: Int, totalBytes: Long, reduce: Boolean) {
+private fun Hero(photos: Int, videos: Int, files: Int, totalBytes: Long, safeEnabled: Boolean, reduce: Boolean) {
     val p = LocalCalcPalette.current
     val inf = rememberInfiniteTransition(label = "pulse")
     val anim by inf.animateFloat(
@@ -175,6 +179,11 @@ private fun Hero(photos: Int, videos: Int, files: Int, totalBytes: Long, reduce:
                 Stat("Videos", videos)
                 Stat("Files", files)
             }
+            Text(
+                if (safeEnabled) "Safe Copy is on: your vault can be restored after uninstalling."
+                else "Safe Copy is off: uninstalling the app erases your vault.",
+                color = p.keyOpText.copy(alpha = 0.85f), fontSize = 12.sp,
+            )
         }
     }
 }

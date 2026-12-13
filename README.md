@@ -12,6 +12,9 @@ The encrypted vault (Phases 4+) is planned; its menu entries are marked **Soon**
 - Settings: theme (System/Light/Dark), angle unit, precision, haptics, menu subtitle
 - Back navigation: closes drawer → returns to calculator → exits
 
+## Safe Copy (vault survives uninstall)
+Dashboard → Safe Copy. See `docs/PHASE_STATUS.md` ("Safe Copy notes").
+
 ## Updates
 Settings → App updates. One-time setup and release routine: `docs/UPDATING.md`.
 

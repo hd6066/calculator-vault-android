@@ -20,7 +20,8 @@ enum class VaultItem(
     val icon: ImageVector,
     val phase: String,
     val description: String,
-    val kind: VaultKind? = null, // non-null = implemented
+    val kind: VaultKind? = null, // non-null = a vault section
+    val ready: Boolean = false, // implemented without being a section (e.g. Safe Copy)
 ) {
     PhotoVault("Photo Vault", Icons.Outlined.PhotoLibrary, "Phase 6",
         "Import photos into encrypted app-private storage.", VaultKind.PHOTO),
@@ -36,6 +37,7 @@ enum class VaultItem(
         "Biometrics, auto-lock timeout and a failed-attempt log."),
     AppPrivacy("App Privacy", Icons.Outlined.Apps, "Phase 9",
         "An honest privacy dashboard. Android does not let an ordinary app hide other apps system-wide, so this will never promise that."),
-    Backup("Backup & Restore", Icons.Outlined.Backup, "Phase 8", "Encrypted backup archive with a recovery key."),
+    SafeCopy("Safe Copy & Restore", Icons.Outlined.Backup, "Now",
+        "Keeps an encrypted copy outside the app so your vault survives uninstalling.", ready = true),
     Storage("Storage Manager", Icons.Outlined.Storage, "Phase 10", "Vault storage usage and cleanup."),
 }

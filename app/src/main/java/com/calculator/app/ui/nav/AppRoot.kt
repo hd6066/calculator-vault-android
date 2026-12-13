@@ -64,6 +64,7 @@ import com.calculator.app.ui.components.rememberReduceMotion
 import com.calculator.app.ui.screens.AboutScreen
 import com.calculator.app.ui.screens.HistoryScreen
 import com.calculator.app.ui.screens.PlannedScreen
+import com.calculator.app.ui.screens.SafeCopyScreen
 import com.calculator.app.ui.screens.SettingsScreen
 import com.calculator.app.ui.screens.VaultDashboardScreen
 import com.calculator.app.ui.screens.VaultSectionScreen
@@ -122,6 +123,8 @@ fun AppRoot(vm: AppViewModel) {
                     val kind = item.kind
                     if (kind != null) {
                         VaultSectionScreen(vm, item, kind, onBack = { vaultItem = null }, onExit = vm::lockVault)
+                    } else if (item == VaultItem.SafeCopy) {
+                        SafeCopyScreen(vm, onBack = { vaultItem = null }, onExit = vm::lockVault)
                     } else {
                         PlannedScreen(item, onBack = { vaultItem = null }, onExit = vm::lockVault)
                     }

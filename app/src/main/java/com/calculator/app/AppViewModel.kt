@@ -18,7 +18,12 @@ import com.calculator.app.data.AppPrefs
 import com.calculator.app.data.CodeHasher
 import com.calculator.app.ui.theme.ThemeMode
 import com.calculator.app.update.UpdateManager
+import com.calculator.app.vault.CryptoException
 import com.calculator.app.vault.ImageUtil
+import com.calculator.app.vault.KeystoreCipher
+import com.calculator.app.vault.RecoveryCode
+import com.calculator.app.vault.SafeCopy
+import com.calculator.app.vault.VaultException
 import com.calculator.app.vault.VaultEntry
 import com.calculator.app.vault.VaultKind
 import com.calculator.app.vault.VaultRepository
@@ -27,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
+import java.io.IOException
 
 /** Activity-scoped, so calculator input and history survive drawer/screen navigation and rotation. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -55,6 +61,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val thumbCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
+
+    // Safe Copy (keeps an encrypted copy outside the app so the vault survives uninstalling)
+    private val safe = SafeCopy(app, vault)
+    var safeEnabled by mutableStateOf(prefs.safeEnabled); private set
+    var safeFolderName by mutableStateOf<String?>(null); private set
+    var safeLocalCount by mutableStateOf(0); private set
+    var safeProtectedCount by mutableStateOf(0); private set
+    var safeBusy by mutableStateOf<String?>(null); private set
+    var safeMessage by mutableStateOf<String?>(null); private set
+    var recoveryCodeShown by mutableStateOf<String?>(null); private set
+    private class PendingSetup(val tree: Uri, val key: ByteArray, val verifier: ByteArray)
+    private var pending: PendingSetup? = null
+    private var resync = false
 
     var calc by mutableStateOf(CalcState()); private set
     val history = mutableStateListOf<HistoryEntry>().apply { addAll(prefs.loadHistory()) }
@@ -115,6 +134,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         vaultMessage = null
         vaultItems.clear()
         thumbCache.evictAll()
+        cancelSafeSetup()
+        safeMessage = null
     }
 
     fun beginExternal() { externalPending = true }
@@ -153,6 +174,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (ok > 0) append(". The originals are still on your phone. Delete them yourself after checking the copies here.")
             }
             refreshVault()
+            if (ok > 0) syncSafe()
         }
     }
 
@@ -174,7 +196,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteItem(id: String) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching { vault.delete(id) } }
+            withContext(Dispatchers.IO) {
+                runCatching { vault.delete(id) }
+                if (safeEnabled) prefs.safeTreeUri?.let { u -> runCatching { safe.deleteRemote(Uri.parse(u), id) } }
+            }
             thumbCache.remove(id)
             refreshVault()
         }
@@ -207,6 +232,156 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSecureScreen(v: Boolean) { secureScreen = v; prefs.secureScreen = v }
+
+    // ---- Safe Copy ----
+    fun dismissSafeMessage() { safeMessage = null }
+
+    private fun safeError(e: Exception): String = when (e) {
+        is VaultException -> e.message ?: "Safe Copy failed."
+        is CryptoException -> e.message ?: "Safe Copy failed."
+        is SecurityException -> "Access to the folder was lost. Choose the folder again."
+        is IOException -> "Could not read or write the safe folder."
+        else -> "Something went wrong."
+    }
+
+    /** Step 1: user picked a folder. Creates a recovery code but writes nothing until the user confirms they saved it. */
+    fun startSafeSetup(tree: Uri) {
+        endExternal()
+        viewModelScope.launch {
+            safeBusy = "Preparing…"
+            try {
+                val made = withContext(Dispatchers.IO) {
+                    safe.persist(tree)
+                    if (safe.readVerifier(tree) != null) return@withContext null
+                    val code = RecoveryCode.generate()
+                    val v = RecoveryCode.makeVerifierFile(code)
+                    Triple(code, v.first, v.second)
+                }
+                if (made == null) {
+                    safeMessage = "This folder already contains a Safe Copy. Choose an empty folder, or use Restore."
+                } else {
+                    pending = PendingSetup(tree, made.third, made.second)
+                    recoveryCodeShown = RecoveryCode.format(made.first)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                safeMessage = safeError(e)
+            }
+            safeBusy = null
+        }
+    }
+
+    fun cancelSafeSetup() {
+        pending?.key?.fill(0)
+        pending = null
+        recoveryCodeShown = null
+    }
+
+    /** Step 2: user confirmed the recovery code is written down. Turns Safe Copy on and copies existing items. */
+    fun confirmSafeSetup() {
+        val p = pending ?: return
+        viewModelScope.launch {
+            safeBusy = "Turning on…"
+            try {
+                withContext(Dispatchers.IO) {
+                    safe.writeVerifier(p.tree, p.verifier)
+                    prefs.saveSafe(p.tree.toString(), KeystoreCipher.encrypt(p.key))
+                }
+                cancelSafeSetup()
+                safeEnabled = true
+                safeBusy = null
+                syncSafe()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                safeBusy = null
+                safeMessage = safeError(e)
+            }
+        }
+    }
+
+    fun syncSafe() {
+        if (!safeEnabled) return
+        if (safeBusy != null) { resync = true; return }
+        val tree = prefs.safeTreeUri?.let { Uri.parse(it) } ?: return
+        viewModelScope.launch {
+            safeBusy = "Checking…"
+            var note: String
+            try {
+                val key = prefs.safeKey() ?: throw VaultException("The Safe Copy key is missing. Turn Safe Copy off and on again.")
+                val n = withContext(Dispatchers.IO) { safe.sync(tree, key) { i, total -> safeBusy = "Copying $i of $total…" } }
+                key.fill(0)
+                note = if (n > 0) "$n item(s) copied to the safe folder." else "Everything is already copied."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                note = safeError(e)
+            }
+            safeBusy = null
+            safeMessage = note
+            refreshSafeStatus()
+            if (resync) { resync = false; syncSafe() }
+        }
+    }
+
+    fun refreshSafeStatus() {
+        val tree = prefs.safeTreeUri?.let { Uri.parse(it) } ?: return
+        viewModelScope.launch {
+            try {
+                val st = withContext(Dispatchers.IO) { safe.status(tree) }
+                safeFolderName = st.folderName
+                safeLocalCount = st.local
+                safeProtectedCount = st.protectedCount
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                safeMessage = safeError(e)
+            }
+        }
+    }
+
+    /** Stops copying. Files already in the folder stay there. */
+    fun turnOffSafe() {
+        prefs.clearSafe()
+        safeEnabled = false
+        safeFolderName = null
+        safeMessage = "Safe Copy is off. Files already in the folder stay there, but new items will not be copied."
+    }
+
+    /** After reinstalling: brings items back from a Safe Copy folder using the recovery code. */
+    fun restoreFromFolder(tree: Uri, codeInput: String) {
+        val code = RecoveryCode.normalize(codeInput)
+        if (code == null) {
+            safeMessage = "That recovery code is not valid. It has 32 letters and digits."
+            return
+        }
+        viewModelScope.launch {
+            safeBusy = "Checking code…"
+            var note: String
+            try {
+                val (ok, bad) = withContext(Dispatchers.IO) {
+                    safe.persist(tree)
+                    val verifier = safe.readVerifier(tree) ?: throw VaultException("No Safe Copy found in this folder.")
+                    val key = RecoveryCode.openVerifierFile(code, verifier) ?: throw VaultException("Wrong recovery code.")
+                    val res = safe.restore(tree, key) { i, total -> safeBusy = "Restoring $i of $total…" }
+                    prefs.saveSafe(tree.toString(), KeystoreCipher.encrypt(key))
+                    key.fill(0)
+                    res
+                }
+                safeEnabled = true
+                note = "Restored $ok item(s)" + (if (bad > 0) ", $bad could not be restored" else "") + ". Safe Copy is on again."
+                refreshVault()
+                refreshSafeStatus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                note = safeError(e)
+            }
+            safeBusy = null
+            safeMessage = note
+        }
+    }
 
     // ---- history ----
     private fun addHistory(expr: String, result: String) {

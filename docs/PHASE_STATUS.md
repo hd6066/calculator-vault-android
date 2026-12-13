@@ -10,7 +10,8 @@
 | 5a Secret-code gate, separate private dashboard, minimal side menu, auto-lock, screenshot block | Written, not compiled |
 | 6a Encrypted Photo/Video/File vault (import, grid, photo viewer, export, delete) | Written, not compiled; encryption logic checked with a Java port |
 | 7-ui Premium dashboard: gradient hero with live counts, animated counters, staggered entrance, press animations, soft screen transitions | Written, not compiled |
-| 4, 5b, 6b–11 Vault, security, import/export, backup, app privacy, release | NOT started |
+| 8 Safe Copy: encrypted copy outside the app + recovery code + restore after reinstall (replaces the planned "Backup & Restore") | Written, not compiled; key/recovery logic checked with a Java port |
+| 4, 5b, 6b, 7, 9–11 Vault, security, import/export, backup, app privacy, release | NOT started |
 
 ## Known limitations of this build
 - Vault, Decoy Vault, Security Center, App Privacy, Backup, Storage, Solver: placeholders only (marked "Soon"). No PIN/biometric yet, so no private content exists anywhere in the app.
@@ -50,3 +51,14 @@ An ordinary Android app cannot hide other apps system-wide; App Privacy will be 
 - Cards reveal one after another; tiles spring slightly when pressed; moving between dashboard and sections slides softly; opening the dashboard from the calculator cross-fades.
 - If system animations are turned off (Android "Remove animations" / animation scale 0), decorative motion is skipped.
 - Tiles marked "Soon" are still not implemented.
+
+## Safe Copy notes (data survives uninstall)
+- Android erases an app's private storage and its Keystore keys when the app is uninstalled. No app can stop that. Safe Copy therefore keeps an ENCRYPTED copy in a folder you choose and lets you restore it with a recovery code.
+- Setup: Dashboard → Safe Copy → choose a folder → write down the 32-character recovery code (shown once, never stored) → confirm.
+- The folder holds, per item: <id>.cvd (content, already AES-256-GCM encrypted), <id>.cvt (thumbnail), <id>.cvm (metadata + per-file key sealed with a key derived from the recovery code with PBKDF2, 210,000 iterations) and one recovery.cvk (salt + code check). File names/sizes/count are visible; contents and names of your items are not.
+- New items are copied automatically after import. Items deleted in the vault are deleted from the folder. Sync never deletes anything else, and a fresh install can never wipe an existing Safe Copy (a folder that already has one is refused for setup; use Restore).
+- Restore after reinstall: install, set a secret code in Settings, open the dashboard, Safe Copy → Restore from an existing Safe Copy → pick the folder → enter the code. Items return; Safe Copy turns on again.
+- Not included in the copy: the secret code (set a new one), settings, calculator history.
+- If you lose the recovery code, the copy cannot be opened by anyone. If you delete the folder, the copy is gone. Choosing a cloud-synced folder (e.g. Google Drive's provider) also protects against losing the phone, but needs that provider to work with the file picker.
+- Works only while the folder is reachable (SD card inserted, cloud account signed in). Problems are shown on the Safe Copy screen.
+- Copies happen while the app is open; there is no background service.

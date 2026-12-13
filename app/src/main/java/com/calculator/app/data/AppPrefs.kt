@@ -4,6 +4,7 @@ import android.content.Context
 import com.calculator.app.calc.AngleUnit
 import com.calculator.app.calc.HistoryEntry
 import com.calculator.app.ui.theme.ThemeMode
+import com.calculator.app.vault.KeystoreCipher
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -35,6 +36,18 @@ class AppPrefs(context: Context) {
     var secureScreen: Boolean
         get() = sp.getBoolean("secure_screen", true)
         set(v) { sp.edit().putBoolean("secure_screen", v).apply() }
+
+    // Safe Copy: folder (persisted SAF URI) and the recovery-derived key, wrapped by the Keystore. The recovery code itself is never stored.
+    val safeEnabled: Boolean get() = sp.contains("safe_tree") && sp.contains("safe_key")
+    val safeTreeUri: String? get() = sp.getString("safe_tree", null)
+
+    fun saveSafe(tree: String, wrappedKey: ByteArray) {
+        sp.edit().putString("safe_tree", tree).putString("safe_key", Base64.getEncoder().encodeToString(wrappedKey)).apply()
+    }
+
+    fun safeKey(): ByteArray? = sp.getString("safe_key", null)?.let { KeystoreCipher.decrypt(Base64.getDecoder().decode(it)) }
+
+    fun clearSafe() { sp.edit().remove("safe_tree").remove("safe_key").apply() }
 
     // Secret calculator code: only a salted hash is stored, never the code itself.
     val vaultCodeSet: Boolean get() = sp.contains("vc_hash") && sp.contains("vc_salt")

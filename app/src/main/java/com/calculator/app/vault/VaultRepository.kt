@@ -110,6 +110,29 @@ class VaultRepository(private val context: Context) {
         out.buffered().use { o -> File(dir(id), "data.enc").inputStream().buffered().use { ChunkedAead.decrypt(m.key, it, o) } }
     }
 
+    fun isValidId(id: String) = ID_REGEX.matches(id)
+    fun exists(id: String) = isValidId(id) && File(dir(id), "meta.enc").exists()
+    fun dataFile(id: String): File = File(dir(id), "data.enc")
+    fun thumbFile(id: String): File? = File(dir(id), "thumb.enc").takeIf { it.exists() }
+    fun metaPlain(id: String): ByteArray = KeystoreCipher.decrypt(File(dir(id), "meta.enc").readBytes())
+
+    /** Recreates an item from a Safe Copy: already-encrypted content is copied as is, metadata is re-wrapped with this phone's Keystore key. */
+    fun importRaw(id: String, metaPlain: ByteArray, data: InputStream, thumb: InputStream?) {
+        val d = dir(id).apply { mkdirs() }
+        try {
+            val j = JSONObject(String(metaPlain, Charsets.UTF_8))
+            require(Base64.getDecoder().decode(j.getString("key")).size == 32) { "bad key" }
+            VaultKind.valueOf(j.getString("kind"))
+            j.getString("name"); j.getLong("size"); j.getLong("added")
+            data.use { i -> File(d, "data.enc").outputStream().buffered().use { o -> i.copyTo(o) } }
+            thumb?.use { i -> File(d, "thumb.enc").outputStream().buffered().use { o -> i.copyTo(o) } }
+            File(d, "meta.enc").writeBytes(KeystoreCipher.encrypt(metaPlain))
+        } catch (e: Exception) {
+            d.deleteRecursively()
+            throw e
+        }
+    }
+
     fun delete(id: String) {
         dir(id).deleteRecursively()
     }

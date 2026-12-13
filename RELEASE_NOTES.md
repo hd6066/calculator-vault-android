@@ -1,3 +1,4 @@
-- New premium private dashboard: live counts, total encrypted size, animated cards.
-- Soft transitions when opening the dashboard and moving between sections.
-- Photo thumbnails fade in. Animations are skipped if you turned system animations off.
+- New: Safe Copy. Keeps an encrypted copy of your vault in a folder you choose, so you can restore it after uninstalling.
+- Recovery code (32 characters) is shown once: write it down. Without it the copy cannot be opened.
+- New items are copied automatically; deleting an item also removes its copy.
+- Dashboard shows whether Safe Copy is on.
