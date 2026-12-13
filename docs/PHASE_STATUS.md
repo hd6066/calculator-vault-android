@@ -8,7 +8,8 @@
 | 3 Scientific calculator + tests | Written, tests written, not run |
 | Updater: in-app update check/download/install + signed release workflow | Written, not compiled (needs one-time setup: docs/UPDATING.md) |
 | 5a Secret-code gate, separate private dashboard, minimal side menu, auto-lock, screenshot block | Written, not compiled |
-| 4, 5b–11 Vault, security, import/export, backup, app privacy, release | NOT started |
+| 6a Encrypted Photo/Video/File vault (import, grid, photo viewer, export, delete) | Written, not compiled; encryption logic checked with a Java port |
+| 4, 5b, 6b–11 Vault, security, import/export, backup, app privacy, release | NOT started |
 
 ## Known limitations of this build
 - Vault, Decoy Vault, Security Center, App Privacy, Backup, Storage, Solver: placeholders only (marked "Soon"). No PIN/biometric yet, so no private content exists anywhere in the app.
@@ -32,3 +33,13 @@ An ordinary Android app cannot hide other apps system-wide; App Privacy will be 
 - No lockout on wrong guesses yet (a visible lockout would reveal the feature). Phase 5b adds silent throttling.
 - Screenshots/screen recording are blocked while the dashboard is open (switch in the dashboard). Turn it off if you need to record a bug.
 - Dashboard tiles are still "Soon": no files are stored or encrypted yet.
+
+## Phase 6a notes (encrypted storage)
+- Files are copied into app-private storage, encrypted per file with AES-256-GCM (64 KB chunks, random key per file); item names/types/keys are encrypted with a non-exportable Android Keystore key.
+- Import is a COPY. Originals are never touched; deleting them is up to you.
+- Export writes a DECRYPTED copy to a place you choose; that copy is not protected.
+- Uninstalling the app (or clearing its data) destroys the Keystore key, so vault data becomes unrecoverable. Updating in place keeps it. Do not keep the only copy of anything important here until encrypted backup (Phase 8) exists.
+- Photos: grid thumbnails + full viewer with pinch zoom. Videos/files: list with export/delete. No in-app video playback yet (6b).
+- Delete removes the files but does not securely overwrite flash storage.
+- Folder import, tags/search/favourites, decoy vault, biometrics and backup are not built.
+- Photo/video pickers use the Android system picker; no storage permissions are requested.

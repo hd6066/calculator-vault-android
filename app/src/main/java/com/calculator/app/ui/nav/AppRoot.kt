@@ -54,6 +54,7 @@ import com.calculator.app.ui.screens.HistoryScreen
 import com.calculator.app.ui.screens.PlannedScreen
 import com.calculator.app.ui.screens.SettingsScreen
 import com.calculator.app.ui.screens.VaultDashboardScreen
+import com.calculator.app.ui.screens.VaultSectionScreen
 import com.calculator.app.ui.theme.LocalCalcPalette
 import kotlinx.coroutines.launch
 
@@ -65,8 +66,13 @@ fun AppRoot(vm: AppViewModel) {
     val context = LocalContext.current
 
     // Auto-lock: leaving the app (home, recents, another app) locks the dashboard. Rotation does not.
+    // Exception: while a system picker / file dialog is open (vm.externalPending) we must stay unlocked to receive its result.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if ((context as? Activity)?.isChangingConfigurations != true) vm.lockVault()
+        if (!vm.externalPending && (context as? Activity)?.isChangingConfigurations != true) vm.lockVault()
+    }
+    // Back in the app with a picker still marked open and no result delivered (user came back another way): lock.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (vm.externalPending) { vm.endExternal(); vm.lockVault() }
     }
     LaunchedEffect(vm.vaultOpen) { if (!vm.vaultOpen) vaultItem = null }
 
@@ -83,7 +89,12 @@ fun AppRoot(vm: AppViewModel) {
         if (item == null) {
             VaultDashboardScreen(vm, onOpen = { vaultItem = it }, onExit = vm::lockVault)
         } else {
-            PlannedScreen(item, onBack = { vaultItem = null }, onExit = vm::lockVault)
+            val kind = item.kind
+            if (kind != null) {
+                VaultSectionScreen(vm, item, kind, onBack = { vaultItem = null }, onExit = vm::lockVault)
+            } else {
+                PlannedScreen(item, onBack = { vaultItem = null }, onExit = vm::lockVault)
+            }
         }
     } else {
         PublicApp(vm, current, { current = it }, drawerState)

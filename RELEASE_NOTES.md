@@ -1,3 +1,4 @@
-- Side menu now shows only calculator items.
-- New private dashboard: set a secret code in Settings, then type it in the calculator and press = to open it.
-- Dashboard auto-locks when you leave the app; screenshots are blocked there.
+- Encrypted vault: add photos, videos and files from the private dashboard.
+- Photos open in a viewer with zoom; any item can be exported or deleted.
+- Originals are copied, never deleted. Exported copies are not encrypted.
+- Note: uninstalling the app erases the vault. Keep other copies for now.

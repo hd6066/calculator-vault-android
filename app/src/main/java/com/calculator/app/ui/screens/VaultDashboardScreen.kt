@@ -46,7 +46,11 @@ fun VaultDashboardScreen(vm: AppViewModel, onOpen: (VaultItem) -> Unit, onExit: 
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(VaultItem.entries) { item -> Tile(item.icon, item.title, "Soon") { onOpen(item) } }
+            items(VaultItem.entries) { item ->
+                val kind = item.kind
+                val tag = if (kind == null) "Soon" else "${vm.vaultItems.count { it.kind == kind }} items"
+                Tile(item.icon, item.title, tag) { onOpen(item) }
+            }
             item { Tile(Icons.Outlined.Edit, "Change secret code", "Available") { changeCode = true } }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

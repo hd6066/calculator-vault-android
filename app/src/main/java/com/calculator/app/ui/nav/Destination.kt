@@ -3,6 +3,7 @@ package com.calculator.app.ui.nav
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.calculator.app.vault.VaultKind
 
 /** What the side menu shows: only ordinary calculator things. Vault features are NOT listed here. */
 enum class Destination(val title: String, val icon: ImageVector, val section: String) {
@@ -14,13 +15,19 @@ enum class Destination(val title: String, val icon: ImageVector, val section: St
 }
 
 /** Private dashboard tiles. Reachable only after typing the secret code in the calculator. */
-enum class VaultItem(val title: String, val icon: ImageVector, val phase: String, val description: String) {
+enum class VaultItem(
+    val title: String,
+    val icon: ImageVector,
+    val phase: String,
+    val description: String,
+    val kind: VaultKind? = null, // non-null = implemented
+) {
     PhotoVault("Photo Vault", Icons.Outlined.PhotoLibrary, "Phase 6",
-        "Import photos with the Android Photo Picker into encrypted app-private storage."),
+        "Import photos into encrypted app-private storage.", VaultKind.PHOTO),
     VideoVault("Video Vault", Icons.Outlined.VideoLibrary, "Phase 6",
-        "Import videos (streamed, never fully loaded into memory) into encrypted storage."),
+        "Import videos (streamed) into encrypted storage. Export to watch; in-app playback comes later.", VaultKind.VIDEO),
     FileVault("File Vault", Icons.Outlined.Description, "Phase 6",
-        "Import individual files through the system file picker."),
+        "Import any files into encrypted storage.", VaultKind.FILE),
     FolderManager("Folder Manager", Icons.Outlined.FolderOpen, "Phase 7",
         "Import whole folders and organise them with tags, favourites and search."),
     DecoyVault("Decoy Vault", Icons.Outlined.VisibilityOff, "Phase 5b",
