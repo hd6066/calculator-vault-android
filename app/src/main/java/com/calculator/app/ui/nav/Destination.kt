@@ -26,7 +26,7 @@ enum class VaultItem(
     PhotoVault("Photo Vault", Icons.Outlined.PhotoLibrary, "Phase 6",
         "Import photos into encrypted app-private storage.", VaultKind.PHOTO),
     VideoVault("Video Vault", Icons.Outlined.VideoLibrary, "Phase 6",
-        "Import videos (streamed) into encrypted storage. Export to watch; in-app playback comes later.", VaultKind.VIDEO),
+        "Import videos (streamed) into encrypted storage and play them inside the app.", VaultKind.VIDEO),
     FileVault("File Vault", Icons.Outlined.Description, "Phase 6",
         "Import any files into encrypted storage.", VaultKind.FILE),
     FolderManager("Folder Manager", Icons.Outlined.FolderOpen, "Phase 7",

@@ -67,6 +67,10 @@ object ChunkedAead {
         }
     }
 
+    /** Decrypts one chunk; used by [RandomAccessReader]. */
+    fun decryptChunk(key: ByteArray, header: ByteArray, prefix: ByteArray, index: Int, last: Boolean, data: ByteArray): ByteArray =
+        crypt(Cipher.DECRYPT_MODE, key, header, prefix, index, last, data)
+
     private fun crypt(mode: Int, key: ByteArray, header: ByteArray, prefix: ByteArray, idx: Int, last: Boolean, data: ByteArray): ByteArray {
         try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -89,5 +93,81 @@ object ChunkedAead {
             off += r
         }
         return if (off == n) buf else buf.copyOf(off)
+    }
+}
+
+/**
+ * Random-access reader over a file written by [ChunkedAead.encrypt]: lets a video player seek without decrypting the
+ * whole file. Only the chunk that is needed (64 KB) is decrypted and the last one is cached. Thread-safe.
+ */
+class RandomAccessReader(private val key: ByteArray, file: java.io.File) : java.io.Closeable {
+    private val raf = java.io.RandomAccessFile(file, "r")
+    private val header = ByteArray(16)
+    private val prefix: ByteArray
+    private val chunkSize: Int
+    private val encSize: Int
+    private val totalChunks: Long
+    val plainSize: Long
+    private var cachedIndex = -1L
+    private var cached = ByteArray(0)
+
+    init {
+        try {
+            raf.seek(0)
+            raf.readFully(header)
+        } catch (e: java.io.IOException) {
+            raf.close()
+            throw CryptoException("File is truncated.")
+        }
+        if (!header.copyOfRange(0, 4).contentEquals("CVE1".toByteArray(Charsets.US_ASCII))) { raf.close(); throw CryptoException("Not a vault file.") }
+        chunkSize = ByteBuffer.wrap(header, 4, 4).int
+        if (chunkSize !in 1024..(4 * 1024 * 1024)) { raf.close(); throw CryptoException("Damaged file header.") }
+        prefix = header.copyOfRange(8, 16)
+        encSize = chunkSize + 16
+        val body = raf.length() - 16
+        val full = body / encSize
+        val rem = body % encSize
+        if (body < 16 || rem in 1..15) { raf.close(); throw CryptoException("File is damaged.") }
+        totalChunks = full + (if (rem > 0) 1 else 0)
+        plainSize = full * chunkSize + (if (rem > 0) rem - 16 else 0)
+    }
+
+    private fun chunk(i: Long): ByteArray {
+        if (i == cachedIndex) return cached
+        val offset = 16L + i * encSize
+        val last = i == totalChunks - 1
+        val n = if (last) (raf.length() - offset).toInt() else encSize
+        val buf = ByteArray(n)
+        raf.seek(offset)
+        raf.readFully(buf)
+        val plain = ChunkedAead.decryptChunk(key, header, prefix, i.toInt(), last, buf)
+        cachedIndex = i
+        cached = plain
+        return plain
+    }
+
+    /** Returns the number of bytes read, 0 for an empty request, or -1 at the end of the file. */
+    @Synchronized
+    fun read(position: Long, dst: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        if (position < 0 || position >= plainSize) return -1
+        val end = minOf(plainSize, position + len)
+        var pos = position
+        var written = 0
+        while (pos < end) {
+            val ci = pos / chunkSize
+            val c = chunk(ci)
+            val inChunk = (pos - ci * chunkSize).toInt()
+            val n = minOf(c.size - inChunk, (end - pos).toInt())
+            System.arraycopy(c, inChunk, dst, off + written, n)
+            pos += n
+            written += n
+        }
+        return written
+    }
+
+    @Synchronized
+    override fun close() {
+        raf.close()
     }
 }

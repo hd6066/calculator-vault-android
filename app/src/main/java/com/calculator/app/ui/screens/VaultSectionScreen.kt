@@ -86,6 +86,7 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
     var deleting by remember { mutableStateOf<VaultEntry?>(null) }
     var exportId by remember { mutableStateOf<String?>(null) }
     var showNotice by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf<String?>(null) }
 
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         vm.importUris(uris, kind)
@@ -132,10 +133,14 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
     }
 
     val viewEntry = viewing?.let { id -> items.firstOrNull { it.id == id } }
+    val playEntry = playing?.let { id -> items.firstOrNull { it.id == id } }
     BackHandler(enabled = viewEntry != null) { viewing = null }
+    BackHandler(enabled = playEntry != null) { playing = null }
 
     if (viewEntry != null) {
         PhotoViewer(vm, viewEntry, onClose = { viewing = null }, onExport = { export(viewEntry) }, onDelete = { deleting = viewEntry })
+    } else if (playEntry != null) {
+        VideoPlayer(vm, playEntry, onClose = { playing = null }, onExport = { export(playEntry) }, onDelete = { deleting = playEntry })
     } else {
         ScreenScaffold(item.title, onBack, onMenu = null, onExit = onExit, backLabel = "Back to dashboard") {
             Row(
@@ -182,7 +187,7 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
             }
             if (kind == VaultKind.VIDEO) {
                 Text(
-                    "In-app video playback is not available yet. Use Export to watch a video.",
+                    "Tap a video to play it here, straight from the encrypted file. If a format does not play on this phone, use Export.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -199,7 +204,12 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
                     items(items, key = { it.id }) { e -> ThumbCell(vm, e) { viewing = e.id } }
                 }
                 else -> LazyColumn(Modifier.weight(1f)) {
-                    items(items, key = { it.id }) { e -> FileRow(e, onExport = { export(e) }, onDelete = { deleting = e }) }
+                    items(items, key = { it.id }) { e ->
+                        FileRow(
+                            e, onOpen = if (kind == VaultKind.VIDEO) ({ playing = e.id }) else null,
+                            onExport = { export(e) }, onDelete = { deleting = e },
+                        )
+                    }
                 }
             }
         }
@@ -229,6 +239,7 @@ fun VaultSectionScreen(vm: AppViewModel, item: VaultItem, kind: VaultKind, onBac
                 TextButton(onClick = {
                     vm.deleteItem(e.id)
                     if (viewing == e.id) viewing = null
+                    if (playing == e.id) playing = null
                     deleting = null
                 }) { Text("Delete") }
             },
@@ -255,8 +266,9 @@ private fun ThumbCell(vm: AppViewModel, e: VaultEntry, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FileRow(e: VaultEntry, onExport: () -> Unit, onDelete: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun FileRow(e: VaultEntry, onOpen: (() -> Unit)?, onExport: () -> Unit, onDelete: () -> Unit) {
+    val click = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier
+    Row(Modifier.fillMaxWidth().then(click).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (e.kind == VaultKind.VIDEO) Icons.Outlined.VideoFile else Icons.Outlined.Description,
             null, tint = MaterialTheme.colorScheme.secondary,

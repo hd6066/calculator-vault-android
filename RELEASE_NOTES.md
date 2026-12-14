@@ -1,3 +1,3 @@
-- Hide now MOVES: after a verified encrypted copy is stored (and Safe Copy is updated), the originals are deleted from your gallery.
-- Android asks you to confirm gallery deletions; if you decline, nothing is deleted.
-- Switch "Delete originals after hiding" on each vault screen (on by default). Turn on Safe Copy first.
+- Recovery code is now your choice: strong 32 characters, or a short 6-10 digit number (generated for you or typed by you).
+- Short numbers use a much heavier key derivation, and trivial numbers are refused. Keep the safe folder private.
+- New: play hidden videos inside the app (Video Vault, tap a video). No plain copy is written to disk.

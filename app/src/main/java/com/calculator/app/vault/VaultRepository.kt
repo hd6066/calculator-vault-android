@@ -147,6 +147,12 @@ class VaultRepository(private val context: Context) {
         }
     }
 
+    /** Random-access decrypting reader for in-app video playback. Close it when done. */
+    fun openRandomAccess(id: String): RandomAccessReader {
+        val m = readMeta(id)
+        return RandomAccessReader(m.key, File(dir(id), "data.enc"))
+    }
+
     fun delete(id: String) {
         dir(id).deleteRecursively()
     }
