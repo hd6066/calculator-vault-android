@@ -33,6 +33,14 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("haptics", true)
         set(v) { sp.edit().putBoolean("haptics", v).apply() }
 
+    var showFractionForm: Boolean
+        get() = sp.getBoolean("show_fraction", true)
+        set(v) { sp.edit().putBoolean("show_fraction", v).apply() }
+
+    var showScientificForm: Boolean
+        get() = sp.getBoolean("show_scientific", true)
+        set(v) { sp.edit().putBoolean("show_scientific", v).apply() }
+
     /** "Hide = move": delete the originals after they are safely stored. */
     var deleteOriginals: Boolean
         get() = sp.getBoolean("delete_originals", true)

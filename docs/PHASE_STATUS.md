@@ -91,3 +91,11 @@ An ordinary Android app cannot hide other apps system-wide; App Privacy will be 
 - Tap a video in the Video Vault to play it. The encrypted file is decrypted piece by piece while playing and seeking (no plain copy is written to disk).
 - Uses the phone's own MediaPlayer, so only formats your phone can play will work; otherwise use Export.
 - Playback stops and the dashboard locks when you leave the app.
+
+## 0.9.0: calculator result forms
+- Every answer also shows, under the decimal: a **fraction** (mixed number such as 3 1/4 when the value is above 1, otherwise p/q) and the **scientific form** (3.25 × 10⁰). Tap the result for the full list with copy buttons: decimal, mixed number, improper fraction, repeating decimal (1/3 = 0.(3)), scientific, E notation.
+- Fractions are computed EXACTLY, not guessed from the decimal: numbers are added/multiplied as real fractions (0.1+0.2 = 3/10, 1÷3+1÷6 = 1/2, √16 = 4, 2^−2 = 1/4, 5! = 120, 200+10% = 220). The exact engine is separate and only adds precision: if it ever disagrees with the decimal engine, it is ignored.
+- If the answer cannot be an exact fraction (sin, ln, π, e, √2 ...), a fraction is shown only when a small one (denominator up to 10000) matches the decimal to about 9 digits; it is then marked "≈" when it is only close. π and √2 show no fraction.
+- Settings → Result forms: switch the fraction and scientific chips on or off independently.
+- New keys in the scientific panel: EXP (1.5 EXP 3 = 1500), 10ˣ, eˣ, x³.
+- Limits: after "=", the displayed result is rounded text (12 digits by default), so continuing a calculation from it uses that rounded number (1÷3= then ×3 gives 0.999999999999, as before). Numbers whose exact fraction needs more than ~1200 digits fall back to decimal only.

@@ -5,6 +5,7 @@ data class CalcState(
     val preview: String = "",
     val error: String? = null,
     val justEvaluated: Boolean = false,
+    val forms: ResultForms? = null,
 )
 
 data class HistoryEntry(

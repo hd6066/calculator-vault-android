@@ -82,6 +82,10 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onMenu: () -> Unit) {
                     }
                 }
             }
+            Group("Result forms") {
+                SwitchRow("Show fraction (mixed number)", vm.showFractionForm, vm::updateShowFraction)
+                SwitchRow("Show scientific form (× 10ⁿ)", vm.showScientificForm, vm::updateShowScientific)
+            }
             Group("App updates") { UpdateSection(vm) }
             Text(
                 "Lock timeout, biometrics and screenshot protection arrive with the security phase.",
@@ -137,4 +141,12 @@ private fun UpdateSection(vm: AppViewModel) {
         "The app contacts GitHub only when you tap a button here. Your data is never sent.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
 }

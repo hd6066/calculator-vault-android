@@ -19,21 +19,30 @@ class CalcReducer(private val angle: () -> AngleUnit, private val precision: () 
     private fun fresh(s: CalcState) = if (s.justEvaluated) "" else s.expression
     private fun full(s: CalcState) = s.expression.length >= MAX_LEN && !s.justEvaluated
 
-    private fun previewOf(e: String): String {
-        if (e.isEmpty()) return ""
+    /** Decimal preview text plus the other forms (fraction, scientific) of the result of [e]. */
+    private fun compute(e: String): Pair<String, ResultForms?> {
+        if (e.isEmpty()) return "" to null
         return try {
-            val f = NumberFormatter.format(ExpressionEngine.evaluate(e, angle()), precision())
-            if (f == e) "" else f
+            val ev = Evaluator.evaluate(e, angle())
+            val f = NumberFormatter.format(ev.value, precision())
+            if (f == e) "" to null else f to ResultFormsBuilder.build(ev, precision())
         } catch (ex: CalcException) {
-            ""
+            "" to null
         }
     }
 
-    private fun make(e: String) = CalcState(expression = e, preview = previewOf(e))
+    private fun make(e: String): CalcState {
+        val (preview, forms) = compute(e)
+        return CalcState(expression = e, preview = preview, forms = forms)
+    }
 
     fun clear() = CalcState()
     fun restore(expression: String) = make(expression)
-    fun refresh(s: CalcState) = if (s.justEvaluated) s else s.copy(preview = previewOf(s.expression))
+    fun refresh(s: CalcState): CalcState {
+        if (s.justEvaluated) return s
+        val (preview, forms) = compute(s.expression)
+        return s.copy(preview = preview, forms = forms)
+    }
 
     fun digit(s: CalcState, d: Char): CalcState {
         if (full(s)) return s
@@ -96,6 +105,31 @@ class CalcReducer(private val angle: () -> AngleUnit, private val precision: () 
         return if (e.isNotEmpty() && e.last().isOperandEnd()) make(e + "^(−1)") else make(e + "1÷(")
     }
 
+    fun cube(s: CalcState): CalcState {
+        val e = s.expression
+        if (e.isEmpty() || !e.last().isOperandEnd() || e.length >= MAX_LEN) return s
+        return make(e + "^3")
+    }
+
+    /** 10 to the power: 10^( , written as 3×10^( after a number. */
+    fun tenPower(s: CalcState): CalcState {
+        if (full(s)) return s
+        val e = s.expression
+        return if (e.isNotEmpty() && e.last().isDigit()) make(e + "×10^(") else make(fresh(s) + "10^(")
+    }
+
+    /** e to the power: e^( */
+    fun ePower(s: CalcState): CalcState = if (full(s)) s else make(fresh(s) + "e^(")
+
+    /** EXP key: turns 1.5 into 1.5E, so that digits after it are the power of ten (1.5E3 = 1500). Only once per number. */
+    fun exp(s: CalcState): CalcState {
+        val e = s.expression
+        if (e.isEmpty() || !e.last().isDigit() || e.length >= MAX_LEN) return s
+        val before = e.dropLast(e.takeLastWhile { it.isDigit() || it == '.' }.length)
+        if (before.endsWith("E") || before.endsWith("E−") || before.endsWith("E+")) return s
+        return make(e + "E")
+    }
+
     fun toggleSign(s: CalcState): CalcState {
         val e = s.expression
         START_NEG.matchEntire(e)?.let { return make(it.groupValues[1]) }
@@ -116,10 +150,10 @@ class CalcReducer(private val angle: () -> AngleUnit, private val precision: () 
     fun equals(s: CalcState): EqualsResult {
         if (s.expression.isEmpty()) return EqualsResult(s, null)
         return try {
-            val v = ExpressionEngine.evaluate(s.expression, angle())
-            val res = NumberFormatter.format(v, precision())
+            val ev = Evaluator.evaluate(s.expression, angle())
+            val res = NumberFormatter.format(ev.value, precision())
             val record = if (res != s.expression) s.expression to res else null
-            EqualsResult(CalcState(res, "", null, true), record)
+            EqualsResult(CalcState(res, "", null, true, ResultFormsBuilder.build(ev, precision())), record)
         } catch (ex: CalcException) {
             EqualsResult(s.copy(error = ex.message ?: "Error"), null)
         }

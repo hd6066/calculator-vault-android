@@ -49,6 +49,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var precision by mutableStateOf(prefs.precision); private set
     var hapticsEnabled by mutableStateOf(prefs.haptics); private set
     var scientificExpanded by mutableStateOf(false); private set
+    var showFractionForm by mutableStateOf(prefs.showFractionForm); private set
+    var showScientificForm by mutableStateOf(prefs.showScientificForm); private set
 
     // Private dashboard (opened only by typing the secret code in the calculator and pressing =)
     var vaultOpen by mutableStateOf(false); private set
@@ -103,6 +105,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onConstant(c: String) { calc = reducer.constant(calc, c) }
     fun onPostfix(c: Char) { calc = reducer.postfix(calc, c) }
     fun onSquare() { calc = reducer.square(calc) }
+    fun onCube() { calc = reducer.cube(calc) }
+    fun onTenPower() { calc = reducer.tenPower(calc) }
+    fun onEPower() { calc = reducer.ePower(calc) }
+    fun onExp() { calc = reducer.exp(calc) }
     fun onReciprocal() { calc = reducer.reciprocal(calc) }
     fun onToggleSign() { calc = reducer.toggleSign(calc) }
     fun backspace() { calc = reducer.backspace(calc) }
@@ -601,4 +607,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateAngle(a: AngleUnit) { angle = a; prefs.angle = a; calc = reducer.refresh(calc) }
     fun updatePrecision(p: Int) { precision = p; prefs.precision = p; calc = reducer.refresh(calc) }
     fun updateHaptics(v: Boolean) { hapticsEnabled = v; prefs.haptics = v }
+    fun updateShowFraction(v: Boolean) { showFractionForm = v; prefs.showFractionForm = v }
+    fun updateShowScientific(v: Boolean) { showScientificForm = v; prefs.showScientificForm = v }
 }

@@ -2,6 +2,19 @@
 
 package com.calculator.app.ui.calculator
 
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import com.calculator.app.calc.ResultForms
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -110,7 +123,7 @@ private fun Toolbar(onHistory: () -> Unit, onMenu: () -> Unit) {
 
 @Composable
 private fun PortraitBody(vm: AppViewModel, compact: Boolean, modifier: Modifier) {
-    val rowH = if (compact) 36.dp else 44.dp
+    val rowH = if (compact) 32.dp else 38.dp
     Column(modifier) {
         CalcDisplay(vm, 1f, Modifier.weight(1f).fillMaxWidth())
         ControlRow(vm, showScientificToggle = true)
@@ -138,6 +151,7 @@ private fun CalcDisplay(vm: AppViewModel, scale: Float, modifier: Modifier) {
     val p = LocalCalcPalette.current
     val locale = Locale.getDefault()
     val st = vm.calc
+    var showForms by remember { mutableStateOf(false) }
     val shown = NumberFormatter.prettify(st.expression, locale)
     val base = when {
         shown.length <= 9 -> 64
@@ -147,6 +161,7 @@ private fun CalcDisplay(vm: AppViewModel, scale: Float, modifier: Modifier) {
     }.toFloat()
     val size = (base * scale).sp
     val secondary = st.error ?: st.preview.takeIf { it.isNotEmpty() }?.let { NumberFormatter.prettify(it, locale) } ?: ""
+    val forms = if (st.error == null) st.forms else null
 
     Box(modifier, contentAlignment = Alignment.BottomEnd) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState(), reverseScrolling = true), horizontalAlignment = Alignment.End) {
@@ -154,15 +169,84 @@ private fun CalcDisplay(vm: AppViewModel, scale: Float, modifier: Modifier) {
                 if (shown.isEmpty()) "0" else shown,
                 color = if (shown.isEmpty()) p.secondaryText else p.displayText,
                 fontSize = size, lineHeight = size * 1.1f, fontWeight = FontWeight.Light,
-                textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = forms != null) { showForms = true },
             )
             Text(
                 secondary.ifEmpty { " " },
                 color = if (st.error != null) p.error else p.secondaryText,
                 fontSize = (26 * scale).sp, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(),
             )
+            if (forms != null) FormChips(forms, vm.showFractionForm, vm.showScientificForm)
         }
     }
+    if (showForms && forms != null) {
+        FormsDialog(decimal = if (st.justEvaluated) st.expression else st.preview, f = forms, onDismiss = { showForms = false })
+    }
+}
+
+/** Small chips under the result: the same answer as a fraction and in scientific notation. Tap the result for all forms. */
+@Composable
+private fun FormChips(f: ResultForms, showFraction: Boolean, showScientific: Boolean) {
+    val fraction = if (showFraction) f.fraction else null
+    if (fraction == null && !showScientific) return
+    Row(
+        Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (fraction != null) FormChip("Fraction", (if (f.approximate) "≈ " else "") + fraction)
+        if (showScientific) FormChip("Sci", f.scientific)
+    }
+}
+
+@Composable
+private fun FormChip(label: String, value: String) {
+    val p = LocalCalcPalette.current
+    Row(
+        Modifier.background(p.keySci, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = p.secondaryText, fontSize = 11.sp)
+        Spacer(Modifier.width(6.dp))
+        Text(value, color = p.keySciText, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun FormsDialog(decimal: String, f: ResultForms, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    fun copy(text: String) {
+        clipboard.setText(AnnotatedString(text.replace('−', '-')))
+        Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+    }
+    // label, text shown, text copied
+    val rows = buildList {
+        add(Triple("Decimal", decimal, decimal))
+        f.mixed?.let { add(Triple("Mixed number", it, it)) }
+        f.improper?.let { add(Triple(if (f.approximate) "Fraction (approximate)" else "Fraction", it, it)) }
+        f.repeating?.let { if (it != decimal) add(Triple("Repeating decimal", it, it)) }
+        add(Triple("Scientific", f.scientific, f.scientificPlain))
+        add(Triple("E notation", f.eNotation, f.eNotation))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Result in other forms") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rows.forEach { (label, shownText, copyText) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(shownText, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        IconButton(onClick = { copy(copyText) }) { Icon(Icons.Outlined.ContentCopy, "Copy $label") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable
@@ -212,6 +296,10 @@ private fun SciGrid(vm: AppViewModel, rowHeight: Dp?, modifier: Modifier = Modif
             KeySpec("n!", "Factorial", KeyStyle.FUNC) { vm.onPostfix('!') },
             KeySpec("1/x", "Reciprocal", KeyStyle.FUNC) { vm.onReciprocal() },
             f("|x|", "Absolute value", "abs(")),
+        listOf(KeySpec("EXP", "Times ten to the power (type 1.5 EXP 3 for 1500)", KeyStyle.FUNC) { vm.onExp() },
+            KeySpec("10ˣ", "Ten to the power", KeyStyle.FUNC) { vm.onTenPower() },
+            KeySpec("eˣ", "e to the power", KeyStyle.FUNC) { vm.onEPower() },
+            KeySpec("x³", "Cube", KeyStyle.FUNC) { vm.onCube() }),
     )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { row ->

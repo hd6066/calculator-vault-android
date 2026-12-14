@@ -91,6 +91,10 @@ class CalcReducerTest {
             k == "±" -> r.toggleSign(s)
             k == "%" || k == "!" -> r.postfix(s, k[0])
             k == "=" -> r.equals(s).state
+            k == "EXP" -> r.exp(s)
+            k == "10ˣ" -> r.tenPower(s)
+            k == "eˣ" -> r.ePower(s)
+            k == "x³" -> r.cube(s)
             k.endsWith("(") -> r.function(s, k)
             else -> error("unknown key $k")
         }
@@ -134,5 +138,23 @@ class CalcReducerTest {
     @Test fun historyRecordOnlyWhenMeaningful() {
         assertNull(r.equals(CalcState("5")).record)
         assertFalse(r.equals(CalcState("2+3")).record == null)
+    }
+
+    @Test fun powerKeys() {
+        assertEquals("5E", press("5", "EXP").expression)
+        val s = press("5", "EXP", "3")
+        assertEquals("5E3", s.expression); assertEquals("5000", s.preview)
+        assertEquals("5E3", press("5", "EXP", "3", "EXP").expression) // only once per number
+        assertEquals("", press("EXP").expression)
+        assertEquals("300", press("3", "10ˣ", "2").preview)
+        assertEquals("1000", press("10ˣ", "3").preview)
+        assertEquals("8", press("2", "x³").preview)
+        assertEquals("2.71828182846", press("eˣ", "1").preview)
+    }
+
+    @Test fun formsAreAttachedToTheState() {
+        assertEquals("1/3", press("1", "÷", "3").forms?.fraction)
+        assertEquals("0.(3)", press("1", "÷", "3", "=").forms?.repeating)
+        assertEquals("3 1/4", press("1", "3", "÷", "4", "=").forms?.fraction)
     }
 }

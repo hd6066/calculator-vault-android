@@ -1,3 +1,4 @@
-- Recovery code is now your choice: strong 32 characters, or a short 6-10 digit number (generated for you or typed by you).
-- Short numbers use a much heavier key derivation, and trivial numbers are refused. Keep the safe folder private.
-- New: play hidden videos inside the app (Video Vault, tap a video). No plain copy is written to disk.
+- Answers now also appear as a fraction (mixed number) and in scientific form (x 10^n). Tap the result for every form, with copy buttons.
+- Fractions are exact: 0.1+0.2 gives 3/10, 1/3+1/6 gives 1/2. Repeating decimals are shown like 0.(3).
+- New scientific keys: EXP, 10^x, e^x, x^3.
+- Settings -> Result forms: show or hide the fraction and scientific chips.

@@ -44,10 +44,10 @@ object ExpressionEngine {
         return s
     }
 
-    private enum class T { NUM, OP, FUNC, CONST, LP, RP }
-    private class Token(val type: T, val text: String = "", val num: Double = 0.0)
+    internal enum class T { NUM, OP, FUNC, CONST, LP, RP }
+    internal class Token(val type: T, val text: String = "", val num: Double = 0.0)
 
-    private fun tokenize(s: String): List<Token> {
+    internal fun tokenize(s: String): List<Token> {
         val out = ArrayList<Token>()
         var i = 0
         while (i < s.length) {
