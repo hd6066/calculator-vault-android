@@ -9,6 +9,7 @@ import com.calculator.app.vault.VaultKind
 enum class Destination(val title: String, val icon: ImageVector, val section: String) {
     Calculator("Calculator", Icons.Outlined.Calculate, "Calculator"),
     Scientific("Scientific Calculator", Icons.Outlined.Science, "Calculator"),
+    Tools("Tools", Icons.Outlined.Build, "Calculator"),
     History("Calculation History", Icons.Outlined.History, "History"),
     Settings("Settings", Icons.Outlined.Settings, "App"),
     About("About", Icons.Outlined.Info, "App"),

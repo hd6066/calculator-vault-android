@@ -66,6 +66,7 @@ import com.calculator.app.ui.screens.HistoryScreen
 import com.calculator.app.ui.screens.PlannedScreen
 import com.calculator.app.ui.screens.SafeCopyScreen
 import com.calculator.app.ui.screens.SettingsScreen
+import com.calculator.app.ui.screens.ToolsScreen
 import com.calculator.app.ui.screens.VaultDashboardScreen
 import com.calculator.app.ui.screens.VaultSectionScreen
 import com.calculator.app.ui.theme.LocalCalcPalette
@@ -171,6 +172,7 @@ private fun PublicApp(vm: AppViewModel, current: Destination, setCurrent: (Desti
                 when (current) {
                     Destination.Calculator, Destination.Scientific ->
                         CalculatorScreen(vm, onOpenHistory = { setCurrent(Destination.History) }, onOpenMenu = openMenu)
+                    Destination.Tools -> ToolsScreen(onBack = goHome, onMenu = openMenu)
                     Destination.History -> HistoryScreen(vm, onBack = goHome, onMenu = openMenu, onUse = goHome)
                     Destination.Settings -> SettingsScreen(vm, onBack = goHome, onMenu = openMenu)
                     Destination.About -> AboutScreen(onBack = goHome, onMenu = openMenu)

@@ -14,8 +14,8 @@ android {
         applicationId = "com.calculator.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 900
-        versionName = (project.findProperty("appVersionName") as String?) ?: "0.9.0"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1000
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.10.0"
     }
 
     signingConfigs {

@@ -16,4 +16,4 @@ data class HistoryEntry(
     val timestamp: Long,
 )
 
-data class EqualsResult(val state: CalcState, val record: Pair<String, String>?)
+data class EqualsResult(val state: CalcState, val record: Pair<String, String>?, val answer: Answer? = null)

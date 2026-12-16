@@ -10,10 +10,10 @@ object ExactEngine {
     private class Bail : Exception()
     private class V(val v: Rational, val pct: Boolean = false)
 
-    fun evaluate(raw: String): Rational? = try {
+    fun evaluate(raw: String, env: Env? = null): Rational? = try {
         val src = ExpressionEngine.autoClose(raw)
         if (src.isBlank()) null else {
-            val p = P(ExpressionEngine.tokenize(src))
+            val p = P(ExpressionEngine.tokenize(src), env)
             val r = p.expr()
             if (p.i < p.t.size) null else r.v
         }
@@ -23,7 +23,7 @@ object ExactEngine {
         null
     }
 
-    private class P(val t: List<ExpressionEngine.Token>) {
+    private class P(val t: List<ExpressionEngine.Token>, val env: Env?) {
         var i = 0
         fun peek() = t.getOrNull(i)
         fun fail(): Nothing = throw Bail()
@@ -142,7 +142,12 @@ object ExactEngine {
                         else -> fail() // sin, cos, ln ... are not exact fractions
                     }
                 }
-                else -> fail() // constants pi and e are irrational
+                T.CONST -> when (tk.text) {
+                    "Ans" -> V(env?.ans?.let { it.exact ?: fail() } ?: Rational.ZERO)
+                    "M" -> V(env?.mem?.let { it.exact ?: fail() } ?: Rational.ZERO)
+                    else -> fail() // pi and e are irrational
+                }
+                else -> fail()
             }
         }
     }

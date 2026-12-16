@@ -12,9 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.calculator.app.calc.Answer
 import com.calculator.app.calc.AngleUnit
 import com.calculator.app.calc.CalcReducer
 import com.calculator.app.calc.CalcState
+import com.calculator.app.calc.CalcException
+import com.calculator.app.calc.Env
+import com.calculator.app.calc.Evaluator
+import com.calculator.app.calc.NumberFormatter
+import com.calculator.app.calc.Rational
 import com.calculator.app.calc.HistoryEntry
 import com.calculator.app.data.AppPrefs
 import com.calculator.app.data.CodeHasher
@@ -94,7 +100,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var calc by mutableStateOf(CalcState()); private set
     val history = mutableStateListOf<HistoryEntry>().apply { addAll(prefs.loadHistory()) }
 
-    private val reducer = CalcReducer({ angle }, { precision })
+    // Ans (last answer, exact when possible) and memory M for the calculator keys
+    private var lastAnswer: Answer? = null
+    private var lastAnswerText: String? = null
+    var memory by mutableStateOf<Answer?>(null); private set
+
+    private val reducer = CalcReducer({ angle }, { precision }, { Env(lastAnswer, memory) })
 
     // ---- keypad ----
     fun onDigit(c: Char) { calc = reducer.digit(calc, c) }
@@ -138,9 +149,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun evaluate() {
+        val prevAns = lastAnswerText
+        val prevMem = memory?.let { NumberFormatter.format(it.value, precision) }
         val r = reducer.equals(calc)
         calc = r.state
-        r.record?.let { addHistory(it.first, it.second) }
+        r.answer?.let { lastAnswer = it; lastAnswerText = r.state.expression }
+        // History keeps the real numbers, not the words Ans and M
+        r.record?.let { addHistory(it.first.replace("Ans", prevAns ?: "0").replace("M", prevMem ?: "0"), it.second) }
+    }
+
+    // ---- Ans and memory keys ----
+    fun onAns() { calc = reducer.constant(calc, "Ans") }
+    fun onMemRecall() { calc = reducer.constant(calc, "M") }
+    fun onMemClear() { memory = null }
+    fun onMemAdd() = memoryStep(+1)
+    fun onMemSub() = memoryStep(-1)
+
+    /** M+ / M−: add or subtract what is on the display (the result, or the live value of the expression) to the memory. */
+    private fun memoryStep(sign: Int) {
+        val e = calc.expression
+        if (e.isEmpty()) return
+        val a = try {
+            val ev = Evaluator.evaluate(e, angle, Env(lastAnswer, memory))
+            Answer(ev.value, ev.exact)
+        } catch (ex: CalcException) {
+            return
+        }
+        val m = memory ?: Answer(0.0, Rational.ZERO)
+        val exact = if (m.exact != null && a.exact != null) (if (sign > 0) m.exact.add(a.exact) else m.exact.sub(a.exact)) else null
+        memory = Answer(exact?.toDouble() ?: (m.value + sign * a.value), exact)
     }
 
     fun toggleScientific() { scientificExpanded = !scientificExpanded }

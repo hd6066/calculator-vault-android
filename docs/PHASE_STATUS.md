@@ -99,3 +99,16 @@ An ordinary Android app cannot hide other apps system-wide; App Privacy will be 
 - Settings → Result forms: switch the fraction and scientific chips on or off independently.
 - New keys in the scientific panel: EXP (1.5 EXP 3 = 1500), 10ˣ, eˣ, x³.
 - Limits: after "=", the displayed result is rounded text (12 digits by default), so continuing a calculation from it uses that rounded number (1÷3= then ×3 gives 0.999999999999, as before). Numbers whose exact fraction needs more than ~1200 digits fall back to decimal only.
+
+## 0.10.0: exact answers, memory, and Tools
+### Calculator
+- After "=" the next key continues from the EXACT last answer, shown as `Ans` (1÷3= then ×3 gives exactly 1, not 0.999999999999). Typing a digit after "=" still starts a new calculation. History stores the real numbers, not the word Ans.
+- Scientific panel is now 5 × 5: sin cos tan π e / sin⁻¹ cos⁻¹ tan⁻¹ ln log / √ x² x³ xʸ 1/x / n! |x| EXP 10ˣ eˣ / **Ans MR M+ M− MC**.
+- Memory: M+ and M− add/subtract what is on the display (exact when both are exact); MR puts M into the expression; MC clears it. A small "M" shows in the display corner while memory holds a value. Memory and Ans are kept only while the app is running.
+### Tools (side menu → Tools)
+- **GST**: add GST to an amount or take it out of a GST-inclusive amount; presets 5/12/18/28 % or any rate; shows CGST and SGST halves.
+- **Discount**: one or two discounts in a row; final price, amount saved, total discount %.
+- **Percent**: X% of Y; X is what % of Y; % change from A to B.
+- **EMI**: loan amount, yearly rate, years or months; monthly EMI, total interest, total payment (rounded to paise; 0 % interest handled).
+- **Units**: length, weight (incl. quintal, tola), area (acre, hectare, sq ft, gaj), volume, speed, temperature.
+- Money uses Indian digit grouping (12,34,567.89). Results are informational; check with your bank/CA for official figures. GST is calculated as a single rate on the amount.

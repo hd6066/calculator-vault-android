@@ -78,7 +78,9 @@ class ExpressionEngineTest {
 }
 
 class CalcReducerTest {
-    private val r = CalcReducer({ AngleUnit.DEG }, { 12 })
+    private var ans: Answer? = null
+    private var mem: Answer? = null
+    private val r = CalcReducer({ AngleUnit.DEG }, { 12 }, { Env(ans, mem) })
 
     private fun press(vararg keys: String): CalcState {
         var s = CalcState()
@@ -90,7 +92,8 @@ class CalcReducerTest {
             k == "⌫" -> r.backspace(s)
             k == "±" -> r.toggleSign(s)
             k == "%" || k == "!" -> r.postfix(s, k[0])
-            k == "=" -> r.equals(s).state
+            k == "=" -> r.equals(s).let { res -> res.answer?.let { a -> ans = a }; res.state }
+            k == "Ans" || k == "M" -> r.constant(s, k)
             k == "EXP" -> r.exp(s)
             k == "10ˣ" -> r.tenPower(s)
             k == "eˣ" -> r.ePower(s)
@@ -156,5 +159,35 @@ class CalcReducerTest {
         assertEquals("1/3", press("1", "÷", "3").forms?.fraction)
         assertEquals("0.(3)", press("1", "÷", "3", "=").forms?.repeating)
         assertEquals("3 1/4", press("1", "3", "÷", "4", "=").forms?.fraction)
+    }
+
+    @Test fun answerChainsExactly() {
+        assertEquals("Ans×", press("1", "÷", "3", "=", "×").expression)
+        assertEquals("1", press("1", "÷", "3", "=", "×", "3", "=").expression) // not 0.999999999999
+        assertEquals("0.5", press("1", "÷", "4", "=", "+", "1", "÷", "4", "=").expression)
+        assertEquals("Ans^2", r.square(press("5", "=")).expression)
+        assertEquals("120", press("5", "=", "!").preview)
+        assertEquals("4", press("2", "=", "+", "2").preview)
+    }
+
+    @Test fun newDigitAfterEqualsStartsFresh() {
+        assertEquals("4", press("2", "+", "3", "=", "4").expression)
+        assertEquals("(", press("2", "+", "3", "=", "()").expression)
+    }
+
+    @Test fun ansKeyAndBackspace() {
+        assertEquals("10", press("2", "+", "3", "=", "Ans", "×", "2", "=").expression)
+        assertEquals("", press("Ans", "⌫").expression)
+        assertEquals("Ans+", press("Ans", "+").expression)
+    }
+
+    @Test fun memoryValueIsUsed() {
+        mem = Answer(7.0, Rational.ofLong(7))
+        assertEquals("14", press("M", "×", "2").preview)
+        assertEquals("Ans", press("1", "=", "Ans").expression)
+    }
+
+    @Test fun powerKeyAfterAnswer() {
+        assertEquals("Ans×10^(", press("3", "=", "10ˣ").expression)
     }
 }

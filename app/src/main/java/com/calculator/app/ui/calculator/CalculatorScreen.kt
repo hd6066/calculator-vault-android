@@ -123,7 +123,7 @@ private fun Toolbar(onHistory: () -> Unit, onMenu: () -> Unit) {
 
 @Composable
 private fun PortraitBody(vm: AppViewModel, compact: Boolean, modifier: Modifier) {
-    val rowH = if (compact) 32.dp else 38.dp
+    val rowH = if (compact) 30.dp else 36.dp
     Column(modifier) {
         CalcDisplay(vm, 1f, Modifier.weight(1f).fillMaxWidth())
         ControlRow(vm, showScientificToggle = true)
@@ -164,6 +164,12 @@ private fun CalcDisplay(vm: AppViewModel, scale: Float, modifier: Modifier) {
     val forms = if (st.error == null) st.forms else null
 
     Box(modifier, contentAlignment = Alignment.BottomEnd) {
+        if (vm.memory != null) {
+            Text(
+                "M", color = p.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 4.dp),
+            )
+        }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState(), reverseScrolling = true), horizontalAlignment = Alignment.End) {
             Text(
                 if (shown.isEmpty()) "0" else shown,
@@ -287,19 +293,23 @@ private fun SciGrid(vm: AppViewModel, rowHeight: Dp?, modifier: Modifier = Modif
     fun f(label: String, desc: String, token: String) = KeySpec(label, desc, KeyStyle.FUNC) { vm.onFunction(token) }
     val rows = listOf(
         listOf(f("sin", "Sine", "sin("), f("cos", "Cosine", "cos("), f("tan", "Tangent", "tan("),
-            KeySpec("π", "Pi", KeyStyle.FUNC) { vm.onConstant("π") }),
-        listOf(f("sin⁻¹", "Inverse sine", "asin("), f("cos⁻¹", "Inverse cosine", "acos("), f("tan⁻¹", "Inverse tangent", "atan("),
+            KeySpec("π", "Pi", KeyStyle.FUNC) { vm.onConstant("π") },
             KeySpec("e", "Euler's number", KeyStyle.FUNC) { vm.onConstant("e") }),
-        listOf(f("ln", "Natural log", "ln("), f("log", "Log base 10", "log("), f("√", "Square root", "√("),
-            KeySpec("x²", "Square", KeyStyle.FUNC) { vm.onSquare() }),
-        listOf(KeySpec("x^y", "Power", KeyStyle.FUNC) { vm.onOperator('^') },
-            KeySpec("n!", "Factorial", KeyStyle.FUNC) { vm.onPostfix('!') },
-            KeySpec("1/x", "Reciprocal", KeyStyle.FUNC) { vm.onReciprocal() },
-            f("|x|", "Absolute value", "abs(")),
-        listOf(KeySpec("EXP", "Times ten to the power (type 1.5 EXP 3 for 1500)", KeyStyle.FUNC) { vm.onExp() },
+        listOf(f("sin⁻¹", "Inverse sine", "asin("), f("cos⁻¹", "Inverse cosine", "acos("), f("tan⁻¹", "Inverse tangent", "atan("),
+            f("ln", "Natural log", "ln("), f("log", "Log base 10", "log(")),
+        listOf(f("√", "Square root", "√("), KeySpec("x²", "Square", KeyStyle.FUNC) { vm.onSquare() },
+            KeySpec("x³", "Cube", KeyStyle.FUNC) { vm.onCube() },
+            KeySpec("xʸ", "Power", KeyStyle.FUNC) { vm.onOperator('^') },
+            KeySpec("1/x", "Reciprocal", KeyStyle.FUNC) { vm.onReciprocal() }),
+        listOf(KeySpec("n!", "Factorial", KeyStyle.FUNC) { vm.onPostfix('!') }, f("|x|", "Absolute value", "abs("),
+            KeySpec("EXP", "Times ten to the power (type 1.5 EXP 3 for 1500)", KeyStyle.FUNC) { vm.onExp() },
             KeySpec("10ˣ", "Ten to the power", KeyStyle.FUNC) { vm.onTenPower() },
-            KeySpec("eˣ", "e to the power", KeyStyle.FUNC) { vm.onEPower() },
-            KeySpec("x³", "Cube", KeyStyle.FUNC) { vm.onCube() }),
+            KeySpec("eˣ", "e to the power", KeyStyle.FUNC) { vm.onEPower() }),
+        listOf(KeySpec("Ans", "Last answer", KeyStyle.FUNC) { vm.onAns() },
+            KeySpec("MR", "Memory recall", KeyStyle.FUNC) { vm.onMemRecall() },
+            KeySpec("M+", "Add to memory", KeyStyle.FUNC) { vm.onMemAdd() },
+            KeySpec("M−", "Subtract from memory", KeyStyle.FUNC) { vm.onMemSub() },
+            KeySpec("MC", "Clear memory", KeyStyle.FUNC) { vm.onMemClear() }),
     )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { row ->
@@ -309,7 +319,7 @@ private fun SciGrid(vm: AppViewModel, rowHeight: Dp?, modifier: Modifier = Modif
             ) {
                 row.forEach { k ->
                     KeyCell(Modifier.weight(1f).fillMaxHeight(), RoundedCornerShape(50), p.keySci, p.keySciText, k.desc, k.onClick) {
-                        Text(k.label, color = p.keySciText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(k.label, color = p.keySciText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }

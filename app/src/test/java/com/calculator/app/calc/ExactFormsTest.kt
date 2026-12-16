@@ -103,4 +103,22 @@ class ExactFormsTest {
         assertNull(exact("9^9^9"))
         assertNotNull(ExpressionEngine.evaluate("2^10", AngleUnit.DEG))
     }
+
+    @Test fun ansAndMemoryInEngines() {
+        val third = Env(Answer(1.0 / 3, Rational.of(java.math.BigInteger.ONE, java.math.BigInteger.valueOf(3))), null)
+        assertEquals("1", ExactEngine.evaluate("Ans×3", third)?.toString())
+        assertEquals("4/3", ExactEngine.evaluate("Ans+1", third)?.toString())
+        assertEquals(42.0, ExpressionEngine.evaluate("Ans×2", AngleUnit.DEG, Env(Answer(21.0, null), null)), 0.0)
+        assertNull(ExactEngine.evaluate("Ans", Env(Answer(2.0, null), null))) // inexact answer: no exact fraction
+        assertEquals("0", ExactEngine.evaluate("M", null)?.toString())          // empty memory counts as 0
+        assertEquals(1.0, ExpressionEngine.evaluate("Msin(30)", AngleUnit.DEG, Env(null, Answer(2.0, null))), 1e-12)
+        assertEquals(2.0, ExpressionEngine.evaluate("2Ans", AngleUnit.DEG, Env(Answer(1.0, null), null)), 0.0)
+    }
+
+    @Test fun evaluatorKeepsExactnessThroughAns() {
+        val third = Env(Answer(1.0 / 3, Rational.of(java.math.BigInteger.ONE, java.math.BigInteger.valueOf(3))), null)
+        val ev = Evaluator.evaluate("Ans×3", AngleUnit.DEG, third)
+        assertEquals(1.0, ev.value, 0.0)
+        assertEquals("1", ev.exact.toString())
+    }
 }

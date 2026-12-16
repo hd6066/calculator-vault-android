@@ -1,4 +1,3 @@
-- Answers now also appear as a fraction (mixed number) and in scientific form (x 10^n). Tap the result for every form, with copy buttons.
-- Fractions are exact: 0.1+0.2 gives 3/10, 1/3+1/6 gives 1/2. Repeating decimals are shown like 0.(3).
-- New scientific keys: EXP, 10^x, e^x, x^3.
-- Settings -> Result forms: show or hide the fraction and scientific chips.
+- After "=", you continue from the exact last answer (Ans): 1/3 = then x3 gives exactly 1.
+- New keys: Ans, MR, M+, M-, MC (memory). Scientific panel is now 5 x 5.
+- New Tools in the side menu: GST, Discount, Percent, EMI and Unit converter (Indian number grouping).

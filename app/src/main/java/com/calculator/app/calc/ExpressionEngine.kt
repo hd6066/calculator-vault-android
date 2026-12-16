@@ -25,12 +25,14 @@ class CalcException(message: String) : Exception(message)
  */
 object ExpressionEngine {
     private val FUNCTIONS = setOf("sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "sqrt", "abs")
+    /** Words the tokenizer knows, longest first: functions plus the stored values Ans and M. */
+    private val WORDS = (FUNCTIONS + "Ans" + "M").sortedByDescending { it.length }
     private const val TRAILING_OPS = "+-−×÷*/^"
 
-    fun evaluate(raw: String, angle: AngleUnit): Double {
+    fun evaluate(raw: String, angle: AngleUnit, env: Env? = null): Double {
         val src = autoClose(raw)
         if (src.isBlank()) throw CalcException("Empty expression")
-        val v = Parser(tokenize(src), angle).parseAll()
+        val v = Parser(tokenize(src), angle, env).parseAll()
         if (v.isNaN()) throw CalcException("Invalid input")
         if (v.isInfinite()) throw CalcException("Overflow")
         return v
@@ -90,11 +92,9 @@ object ExpressionEngine {
                 c == 'e' -> { out.add(Token(T.CONST, "e")); i++ }
                 c == '√' -> { out.add(Token(T.FUNC, "sqrt")); i++ }
                 c.isLetter() -> {
-                    val start = i
-                    while (i < s.length && s[i].isLetter() && s[i] != 'π') i++
-                    val word = s.substring(start, i)
-                    if (word !in FUNCTIONS) throw CalcException("Unknown function")
-                    out.add(Token(T.FUNC, word))
+                    val word = WORDS.firstOrNull { s.startsWith(it, i) } ?: throw CalcException("Unknown function")
+                    i += word.length
+                    out.add(if (word == "Ans" || word == "M") Token(T.CONST, word) else Token(T.FUNC, word))
                 }
                 else -> throw CalcException("Invalid character")
             }
@@ -104,7 +104,7 @@ object ExpressionEngine {
 
     private class V(val v: Double, val pct: Boolean = false)
 
-    private class Parser(val t: List<Token>, val angle: AngleUnit) {
+    private class Parser(val t: List<Token>, val angle: AngleUnit, val env: Env?) {
         var p = 0
 
         fun parseAll(): Double {
@@ -203,7 +203,14 @@ object ExpressionEngine {
             p++
             return when (tk.type) {
                 T.NUM -> V(tk.num)
-                T.CONST -> V(if (tk.text == "π") PI else Math.E)
+                T.CONST -> V(
+                    when (tk.text) {
+                        "π" -> PI
+                        "e" -> Math.E
+                        "Ans" -> env?.ans?.value ?: 0.0
+                        else -> env?.mem?.value ?: 0.0
+                    }
+                )
                 T.LP -> {
                     val r = expr()
                     expectRp()
